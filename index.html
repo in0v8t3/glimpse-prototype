@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glimpse prototype</title>
+<meta name="claude:search" content="A playable memory game prototype for phones. Pictures flash on a grid of tiles, hide, and the player finds them again through several question types, with levels that adapt. Clean white and navy screens with large tiles and big buttons. Similar to flash-and-find or concentration memory games.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10162f);--ink:light-dark(#16204a,#eef1fa);--sub:light-dark(#4a5578,#b7bfdc);--tile:light-dark(#eef1fa,#1e2850);--line:light-dark(#d9deee,#34407a);--acc:#f2b134;--ok:#2f6fe4;--okbg:light-dark(#e3edff,#1d3a78);--miss:#e08a1e;--missbg:light-dark(#fff1dc,#5a3a10);--card:light-dark(#ffffff,#18204a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 'Atkinson Hyperlegible',system-ui,sans-serif;overflow-x:clip}
+#app{max-width:460px;margin:0 auto;min-height:100vh;padding:16px 18px 28px;display:flex;flex-direction:column;gap:16px}
+h1{font-size:32px;line-height:1.1;margin:0}
+h2{font-size:22px;margin:0}
+p{margin:0}
+.sub{color:var(--sub)}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;font-size:15px}
+.top b{font-size:15px}
+.steps{display:flex;gap:6px}.steps i{flex:1;height:6px;border-radius:3px;background:var(--line)}.steps i.on{background:var(--ink)}
+.grid{display:grid;gap:8px;width:100%;max-width:min(100%,56vh);margin:0 auto}
+.t{aspect-ratio:1;border-radius:12px;background:var(--tile);border:3px solid var(--tile);display:flex;align-items:center;justify-content:center;padding:0;color:inherit;font:inherit;position:relative}
+button.t{cursor:pointer}
+.t.pic{background:var(--card);border-color:var(--line)}
+.t.ok{background:var(--okbg);border-color:var(--ok)}
+.t.miss{background:var(--missbg);border-color:var(--miss)}
+.t.sel{border-color:var(--ink);background:var(--card)}
+.t svg{width:68%;height:68%}
+.dot{width:46%;height:46%;border-radius:50%;background:var(--ok)}
+button{font:inherit}
+.btn{min-height:56px;border-radius:28px;border:0;background:var(--ink);color:var(--bg);font-size:18px;font-weight:700;padding:0 22px;cursor:pointer;width:100%}
+.btn.alt{background:var(--tile);color:var(--ink)}
+.btn:disabled{opacity:.45}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1 1 0}
+.bar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--acc);border-radius:5px}
+.panel{background:var(--tile);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.end{margin-top:auto;display:flex;flex-direction:column;gap:10px}
+.big{font-size:56px;font-weight:700;line-height:1}
+.target{display:flex;align-items:center;gap:14px}
+.target .t{width:84px;flex:none}
+.opt4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.lvl{display:flex;align-items:center;gap:10px}
+.lvl button{width:48px;height:48px;border-radius:24px;border:0;background:var(--tile);color:var(--ink);font-size:24px;font-weight:700}
+.lvl span{font-size:20px;font-weight:700;min-width:5ch;text-align:center}
+label.sw{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+label.sw input{width:26px;height:26px;accent-color:#16204a}
+table{width:100%;border-collapse:collapse;font-size:15px}td,th{text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
+.num{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.num button{min-height:56px;border-radius:14px;border:0;background:var(--tile);color:var(--ink);font-size:22px;font-weight:700}
+.note{font-size:14px;color:var(--sub)}
+.yn{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (prefers-reduced-motion:no-preference){.t{transition:background .15s,border-color .15s}}
+</style>
+</head>
+<body>
+<main id="app"><h1>Glimpse</h1><p class="sub">Loading the game…</p></main>
+<script>
+{
+const KEY='glimpse-proto-v1';
+const LADDER=[
+ null,
+ {g:3,n:2,f:6,p:3,act:'none',d:'diff'},
+ {g:3,n:3,f:6,p:3,act:'none',d:'diff'},
+ {g:4,n:3,f:4.5,p:5,act:'none',d:'diff'},
+ {g:4,n:4,f:4.5,p:5,act:'dots',d:'diff'},
+ {g:4,n:5,f:4,p:8,act:'dots',d:'color'},
+ {g:5,n:5,f:4,p:10,act:'dots',d:'color'},
+ {g:5,n:6,f:4,p:12,act:'count',d:'color'},
+ {g:5,n:7,f:3.5,p:15,act:'count',d:'loose'},
+ {g:6,n:7,f:3.5,p:20,act:'count',d:'loose'},
+ {g:6,n:8,f:3,p:25,act:'count',d:'close'},
+ {g:6,n:10,f:3,p:30,act:'count',d:'close'},
+ {g:6,n:12,f:2.5,p:30,act:'count',d:'close'}
+];
+const c=(x,y,r)=>`M${x-r} ${y}a${r} ${r} 0 1 0 ${2*r} 0a${r} ${r} 0 1 0 ${-2*r} 0`;
+const ICONS={
+ key:['Key',c(8,15,4)+'M12 15h9M18 15v3M21 15v2'],
+ mug:['Mug','M6 8h11v8a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4zM17 10h2a2.5 2.5 0 0 1 0 5h-2'],
+ leaf:['Leaf','M5 20c0-9 6-15 15-15 0 9-6 15-15 15zM5 20l9-9'],
+ umb:['Umbrella','M3 13a9 9 0 0 1 18 0zM12 13v6a2 2 0 0 0 4 0'],
+ bell:['Bell','M6 17v-6a6 6 0 0 1 12 0v6l2 2H4zM10 21h4'],
+ house:['House','M3 12l9-8 9 8M6 10v10h12V10M10 20v-5h4v5'],
+ star:['Star','M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z'],
+ heart:['Heart','M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z'],
+ moon:['Moon','M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z'],
+ sun:['Sun',c(12,12,4)+'M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5'],
+ fish:['Fish','M3 12c3-5 9-6 13 0-4 6-10 5-13 0zM16 12l5-4v8zM8 11h.01'],
+ tree:['Tree','M12 3l6 8h-4l4 6H6l4-6H6zM12 17v4'],
+ car:['Car','M3 16v-4l2-5h14l2 5v4zM3 12h18'+c(7,18,2)+c(17,18,2)],
+ glasses:['Glasses',c(7,13,3.5)+c(17,13,3.5)+'M10.5 13h3M3.5 13L2 10M20.5 13L22 10'],
+ clock:['Clock',c(12,12,9)+'M12 7v5l3 2'],
+ flower:['Flower',c(12,8,3)+'M12 11v10M12 16c-3 0-5-2-5-4 3 0 5 2 5 4zM12 18c3 0 5-2 5-4-3 0-5 2-5 4z'],
+ book:['Book','M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z'],
+ anchor:['Anchor',c(12,5,2)+'M12 7v14M5 13a7 7 0 0 0 14 0M8 10h8'],
+ cloud:['Cloud','M7 18a4 4 0 0 1 0-8 5 5 0 0 1 9.6-1.5A4 4 0 1 1 17 18z'],
+ bolt:['Lightning bolt','M13 2L4 14h7l-1 8 9-12h-7z'],
+ note:['Music note','M9 18V5l11-2v13'+c(6,18,3)+c(17,16,3)],
+ apple:['Apple','M12 7c-2-2-7-1-7 5s4 9 7 8c3 1 7-2 7-8s-5-7-7-5zM12 7c0-2 1-4 3-4'],
+ hat:['Hat','M3 17h18M6 17c0-6 2-9 6-9s6 3 6 9M7 14h10'],
+ balloon:['Balloon','M12 2c3.3 0 6 2.9 6 6.5S15.3 16 12 16s-6-3.9-6-7.5S8.7 2 12 2zM12 16l-1 2h2zM12 18c0 2 2 2 0 4'],
+ bulb:['Light bulb','M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c1 1 1 2 1 3h6c0-1 0-2 1-3A6 6 0 0 0 12 3z']
+};
+const ICON_KEYS=Object.keys(ICONS);
+const COLORS=[['#b5651d','#d0832f'],['#2b4c9b','#4a6fc4'],['#2e7d4f','#4f9e6c'],['#8a3fa0','#a95fc0'],['#a77a0a','#c79a2a'],['#c0392b','#de5b4c'],['#0e7c86','#2b9ba5'],['#5a5f73','#7d8296']];
+const QTYPES=[
+ {id:'where',name:'Tap where they were'},
+ {id:'which',name:'Tap the ones you saw'},
+ {id:'exact',name:'Find the exact one'},
+ {id:'whereX',name:'Where was it?'}
+];
+const app=document.getElementById('app');
+const rnd=n=>Math.floor(Math.random()*n);
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const same=(a,b)=>a.icon===b.icon&&a.col===b.col&&a.shade===b.shade&&a.mod===b.mod;
+
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.level)return s}catch(e){}return{level:1,recent:[],sessions:[],seen:[],kept:0,lowEnergy:false}}
+let P=load();
+function save(){try{localStorage.setItem(KEY,JSON.stringify(P))}catch(e){}}
+let timers=[];
+function later(fn,ms){const t=setTimeout(fn,ms);timers.push(t);return t}
+function clearTimers(){timers.forEach(clearTimeout);timers=[]}
+
+function svg(p){
+ const [label,d]=ICONS[p.icon];
+ const color=COLORS[p.col][p.shade||0];
+ let tr='';if(p.mod==='flip')tr=' transform="translate(24 0) scale(-1 1)"';if(p.mod==='tilt')tr=' transform="rotate(20 12 12)"';
+ const extra=p.mod==='dot'?`<circle cx="19.5" cy="4.5" r="2" fill="${color}" stroke="none"></circle>`:'';
+ return `<svg viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="${label}"><g${tr}><path d="${d}"></path></g>${extra}</svg>`;
+}
+function newPic(exclude){const free=ICON_KEYS.filter(k=>!exclude.has(k));const k=free.length?free[rnd(free.length)]:ICON_KEYS[rnd(ICON_KEYS.length)];exclude.add(k);return{icon:k,col:rnd(COLORS.length),shade:0,mod:''}}
+function decoy(p,kind,used){
+ if(kind==='diff'){return newPic(used)}
+ if(kind==='color'){const q=newPic(used);q.col=p.col;return q}
+ if(kind==='loose'){let col;do{col=rnd(COLORS.length)}while(col===p.col);return{icon:p.icon,col,shade:0,mod:''}}
+ const mods=shuffle(['flip','dot','tilt','shade']);
+ for(const m of mods){const q=m==='shade'?{...p,shade:1-(p.shade||0)}:{...p,mod:m};if(!same(q,p))return q}
+ return{...p,mod:'dot'};
+}
+function decoysFor(p,kind,count,used){const out=[];let guard=0;while(out.length<count&&guard++<50){const q=decoy(p,kind,used);if(!same(q,p)&&!out.some(o=>same(o,q)))out.push(q)}while(out.length<count)out.push(newPic(used));return out}
+
+function top(label){const L=LADDER[S.level];return `<div class="top"><button class="t" style="width:44px;aspect-ratio:1;border-radius:22px;border:0" id="quit" aria-label="End session">&#215;</button><b>Level ${S.level} · ${L.g}x${L.g}</b><span class="sub">${label}</span></div>`}
+function steps(n){return `<div class="steps">${[1,2,3,4].map(i=>`<i class="${i<=n?'on':''}"></i>`).join('')}</div>`}
+function bindQuit(){const q=document.getElementById('quit');if(q)q.addEventListener('click',()=>{clearTimers();home()})}
+function gridHTML(g,cells){return `<div class="grid" style="grid-template-columns:repeat(${g},minmax(0,1fr))">${cells.join('')}</div>`}
+
+/* ---------- Home ---------- */
+function home(){
+ clearTimers();S=null;
+ const last=P.sessions[P.sessions.length-1];
+ const due=P.seen.filter(s=>s.date!==today()).length;
+ app.innerHTML=`
+ <div><h1>Glimpse</h1><p class="sub" style="margin-top:6px">Look. Remember. Find. About 5 minutes.</p></div>
+ <div class="panel">
+  <div style="display:flex;justify-content:space-between;align-items:center"><span><b>Your level</b></span>
+  <div class="lvl"><button id="lm" aria-label="Lower level">&#8722;</button><span id="lv">${P.level}</span><button id="lp" aria-label="Raise level">+</button></div></div>
+  <p class="note">The game moves you up or down on its own. Use these buttons only to try another level.</p>
+  <label class="sw"><span><b>Low energy today</b><br><span class="note">2 rounds instead of 3, level stays put</span></span><input type="checkbox" id="le" ${P.lowEnergy?'checked':''}></label>
+ </div>
+ <div class="panel">
+  <div style="display:flex;justify-content:space-between"><span>Sessions played</span><b>${P.sessions.length}</b></div>
+  <div style="display:flex;justify-content:space-between"><span>Last score</span><b>${last?Math.round(last.acc*100)+'%':'None yet'}</b></div>
+  <div style="display:flex;justify-content:space-between"><span>Pictures kept past a day</span><b>${P.kept}</b></div>
+  ${due?`<p class="note">${Math.min(due,3)} pictures from an earlier day will come back at the end.</p>`:''}
+ </div>
+ <div class="end">
+  <button class="btn" id="go">Start today's session</button>
+  <button class="btn alt" id="hist">My history and results</button>
+ </div>`;
+ const lv=document.getElementById('lv');
+ document.getElementById('lm').addEventListener('click',()=>{P.level=Math.max(1,P.level-1);P.recent=[];lv.textContent=P.level;save()});
+ document.getElementById('lp').addEventListener('click',()=>{P.level=Math.min(12,P.level+1);P.recent=[];lv.textContent=P.level;save()});
+ document.getElementById('le').addEventListener('change',e=>{P.lowEnergy=e.target.checked;save()});
+ document.getElementById('go').addEventListener('click',startSession);
+ document.getElementById('hist').addEventListener('click',history);
+}
+
+/* ---------- Session ---------- */
+let S=null;
+function startSession(){
+ const rounds=P.lowEnergy?2:3;
+ const order=shuffle(QTYPES).slice(0,rounds);
+ S={level:P.level,startLevel:P.level,rounds,round:0,order,results:[],todayPics:[],low:P.lowEnergy};
+ nextRound();
+}
+function nextRound(){
+ if(S.round>=S.rounds){returnCheck();return}
+ const L=LADDER[S.level];
+ const used=new Set();
+ const pics=[];for(let i=0;i<L.n;i++)pics.push(newPic(used));
+ const cells=shuffle([...Array(L.g*L.g).keys()]).slice(0,L.n);
+ S.cur={L,pics,cells,used,q:S.order[S.round]};
+ glimpse();
+}
+function glimpse(){
+ const {L,pics,cells}=S.cur;
+ const map={};cells.forEach((c,i)=>map[c]=pics[i]);
+ const tiles=[...Array(L.g*L.g).keys()].map(i=>map[i]?`<div class="t pic">${svg(map[i])}</div>`:`<div class="t"></div>`);
+ app.innerHTML=`${top('Round '+(S.round+1)+' of '+S.rounds)}${steps(1)}
+ <div><h1>Look</h1>${hint('look','Remember the pictures and where they are.')}</div>
+ ${gridHTML(L.g,tiles)}
+ <div class="end"><div class="bar"><i id="fb" style="width:100%"></i></div></div>`;
+ bindQuit();
+ const t0=performance.now(),ms=L.f*1000,fb=document.getElementById('fb');
+ const tick=()=>{const left=Math.max(0,ms-(performance.now()-t0));fb.style.width=(left/ms*100)+'%';if(left>0)later(tick,100)};
+ tick();
+ later(hold,ms);
+}
+function hold(){
+ const {L}=S.cur;
+ const n=L.g*L.g;
+ let actHTML='',sub='';
+ if(L.act==='dots')sub='Tap the blue dots';
+ if(L.act==='count')sub='Count back by 3';
+ const tiles=[...Array(n).keys()].map(i=>`<button class="t" data-i="${i}" aria-label="Tile ${i+1}" ${L.act==='dots'?'':'tabindex="-1" disabled'}></button>`);
+ if(L.act==='count'){actHTML=`<div class="panel"><p id="cq" style="font-size:28px;font-weight:700;text-align:center">100 &#8722; 3</p><div class="num" id="num"></div><p class="note" id="cs"></p></div>`}
+ app.innerHTML=`${top('Round '+(S.round+1)+' of '+S.rounds)}${steps(2)}
+ <div><h1>Remember</h1>${sub?`<p class="sub" style="margin-top:6px;font-size:20px"><b>${sub}</b></p>`:''}</div>
+ ${L.act==='count'?'':gridHTML(L.g,tiles)}
+ ${actHTML}
+ <div class="end"><div style="display:flex;align-items:baseline;justify-content:center;gap:8px"><span class="big" id="hs">${L.p}</span><span class="sub">sec</span></div><span id="hn" hidden></span></div>`;
+ bindQuit();
+ let left=L.p;const hs=document.getElementById('hs');
+ const t=()=>{left--;hs.textContent=Math.max(0,left);if(left>0)later(t,1000);else find()};
+ later(t,1000);
+ if(L.act==='dots'){
+  let hits=0,active=-1;const hn=document.getElementById('hn');
+  const btns=[...app.querySelectorAll('.grid .t')];
+  const show=()=>{if(active>=0&&btns[active])btns[active].innerHTML='';active=rnd(n);btns[active].innerHTML='<span class="dot"></span>';later(show,1800)};
+  btns.forEach((b,i)=>b.addEventListener('click',()=>{if(i===active){hits++;hn.textContent=hits+' dot'+(hits===1?'':'s')+' tapped';b.innerHTML='';active=-1}}));
+  later(show,400);
+ }
+ if(L.act==='count'){
+  let cur=100,score=0;const num=document.getElementById('num'),cs=document.getElementById('cs'),cq=document.getElementById('cq');
+  const draw=()=>{const right=cur-3;const opts=shuffle([right,right+1,right-2]);num.innerHTML=opts.map(o=>`<button data-v="${o}">${o}</button>`).join('');
+   num.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{if(+b.dataset.v===right){score++;cur=right;cq.innerHTML=`${cur} &#8722; 3`;cs.textContent=''}else{cs.textContent='Try again'}draw()}))};
+  draw();
+ }
+}
+function find(){
+ clearTimers();
+ const q=S.cur.q.id;
+ if(q==='where')findWhere();else if(q==='which')findWhich();else if(q==='exact')findExact();else findWhereX();
+}
+function hint(key,text){P.helped=P.helped||{};if(P.helped[key])return '';P.helped[key]=1;save();return `<p class="sub" style="margin-top:6px">${text}</p>`}
+function header(title,key,help,count){return `${top('Round '+(S.round+1)+' of '+S.rounds)}${steps(3)}<div><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h1>${title}</h1>${count?`<b style="font-size:20px">${count}</b>`:''}</div>${hint(key,help)}</div>`}
+function findWhere(){
+ const {L,pics,cells}=S.cur;const n=L.g*L.g;const map={};cells.forEach((c,i)=>map[c]=pics[i]);
+ const maxMiss=Math.max(2,Math.ceil(L.n/2));let found=0,miss=0,done=false;
+ app.innerHTML=header('Tap where they were','where',`Tap each square that had a picture. ${maxMiss} misses allowed.`,`0/${L.n}`)+
+ gridHTML(L.g,[...Array(n).keys()].map(i=>`<button class="t" data-i="${i}" aria-label="Tile ${i+1}"></button>`))+
+ `<div class="end"><p id="st" class="sub" style="text-align:center">Misses 0 of ${maxMiss}</p><button class="btn alt" id="giveup">Show me</button></div>`;
+ bindQuit();
+ const st=document.getElementById('st'),cnt=app.querySelector('h1+b');
+ const finish=()=>{if(done)return;done=true;app.querySelectorAll('.grid .t').forEach(b=>{const i=+b.dataset.i;if(map[i]&&!b.classList.contains('ok')){b.classList.add('pic');b.innerHTML=svg(map[i])}b.disabled=true});later(()=>roundDone(found/L.n,`${found} of ${L.n} found`),2200)};
+ app.querySelectorAll('.grid .t').forEach(b=>b.addEventListener('click',()=>{
+  if(done||b.classList.contains('ok')||b.classList.contains('miss'))return;const i=+b.dataset.i;
+  if(map[i]){b.classList.add('ok');b.innerHTML=svg(map[i]);found++}else{b.classList.add('miss');miss++}
+  st.textContent=`Misses ${miss} of ${maxMiss}`;cnt.textContent=`${found}/${L.n}`;
+  if(found===L.n||miss>=maxMiss)finish();
+ }));
+ document.getElementById('giveup').addEventListener('click',finish);
+}
+function findWhereX(){
+ const {L,pics,cells}=S.cur;const n=L.g*L.g;const ask=shuffle(pics.map((p,i)=>i)).slice(0,Math.min(L.n,4));let k=0,right=0;
+ const draw=()=>{
+  const p=pics[ask[k]];
+  app.innerHTML=header('Where was it?','whereX','Tap the square this picture was on.',`${k+1}/${ask.length}`)+
+  `<div style="display:flex;justify-content:center"><div class="t pic" style="width:96px">${svg(p)}</div></div>`+
+  gridHTML(L.g,[...Array(n).keys()].map(i=>`<button class="t" data-i="${i}" aria-label="Tile ${i+1}"></button>`))+`<div class="end"></div>`;
+  bindQuit();
+  let locked=false;
+  app.querySelectorAll('.grid .t').forEach(b=>b.addEventListener('click',()=>{
+   if(locked)return;locked=true;const i=+b.dataset.i;const correct=cells[ask[k]];
+   if(i===correct){b.classList.add('ok');b.innerHTML=svg(p);right++}else{b.classList.add('miss');const cb=app.querySelector(`.grid .t[data-i="${correct}"]`);cb.classList.add('ok');cb.innerHTML=svg(p)}
+   later(()=>{k++;if(k<ask.length)draw();else roundDone(right/ask.length,`${right} of ${ask.length} right`)},1500);
+  }));
+ };
+ draw();
+}
+function findWhich(){
+ const {L,pics,used}=S.cur;
+ const foils=[];pics.forEach(p=>foils.push(...decoysFor(p,L.d==='close'||L.d==='loose'?L.d:'diff',1,used)));
+ const all=shuffle([...pics.map(p=>({p,seen:true})),...foils.map(p=>({p,seen:false}))]);
+ const cols=all.length<=8?4:(all.length<=15?5:6);
+ const picked=new Set();let done=false;
+ app.innerHTML=header('Tap the ones you saw','which','Some pictures are new. Pick only the ones you saw.',`0/${L.n}`)+
+ gridHTML(cols,all.map((a,i)=>`<button class="t pic" data-i="${i}" aria-pressed="false">${svg(a.p)}</button>`))+
+ `<div class="end"><p id="st" class="sub" style="text-align:center"></p><button class="btn" id="chk" disabled>Done</button></div>`;
+ bindQuit();
+ const st=document.getElementById('st'),chk=document.getElementById('chk'),cnt=app.querySelector('h1+b');
+ app.querySelectorAll('.grid .t').forEach(b=>b.addEventListener('click',()=>{
+  if(done)return;const i=+b.dataset.i;
+  if(picked.has(i)){picked.delete(i);b.classList.remove('sel');b.setAttribute('aria-pressed','false')}else if(picked.size<L.n){picked.add(i);b.classList.add('sel');b.setAttribute('aria-pressed','true')}
+  cnt.textContent=`${picked.size}/${L.n}`;chk.disabled=picked.size!==L.n;
+ }));
+ chk.addEventListener('click',()=>{done=true;let right=0;
+  app.querySelectorAll('.grid .t').forEach(b=>{const i=+b.dataset.i;b.classList.remove('sel');if(all[i].seen){b.classList.add('ok');if(picked.has(i))right++}else if(picked.has(i))b.classList.add('miss');b.disabled=true});
+  st.textContent=`${right} of ${L.n} right`;chk.style.display='none';
+  later(()=>roundDone(right/L.n,`${right} of ${L.n} right`),2600);
+ });
+}
+function findExact(){
+ const {L,pics,used}=S.cur;const ask=shuffle(pics).slice(0,Math.min(3,L.n));let k=0,right=0;
+ const kind=L.d==='diff'?'loose':(L.d==='color'?'loose':'close');
+ const draw=()=>{
+  const p=ask[k];const opts=shuffle([{p,ok:true},...decoysFor(p,kind,3,used).map(q=>({p:q,ok:false}))]);
+  app.innerHTML=header('Find the exact one','exact','Only one matches exactly. Check color, direction and small marks.',`${k+1}/${ask.length}`)+
+  `<div class="opt4">${opts.map((o,i)=>`<button class="t pic" data-i="${i}">${svg(o.p)}</button>`).join('')}</div>`+
+  `<div class="end"></div>`;
+  bindQuit();let locked=false;
+  app.querySelectorAll('.opt4 .t').forEach(b=>b.addEventListener('click',()=>{
+   if(locked)return;locked=true;const i=+b.dataset.i;
+   if(opts[i].ok){b.classList.add('ok');right++}else{b.classList.add('miss');app.querySelectorAll('.opt4 .t')[opts.findIndex(o=>o.ok)].classList.add('ok')}
+   later(()=>{k++;if(k<ask.length)draw();else roundDone(right/ask.length,`${right} of ${ask.length} right`)},1600);
+  }));
+ };
+ draw();
+}
+function roundDone(acc,line){
+ clearTimers();
+ const q=S.cur.q;S.results.push({q:q.id,acc,level:S.level});
+ S.todayPics.push(...S.cur.pics);
+ let move='';
+ if(!S.low){
+  P.recent.push(acc);
+  const r=P.recent;
+  if(r.length>=3&&r.slice(-3).reduce((a,b)=>a+b,0)/3>=0.85&&S.level<12){S.level++;P.recent=[];move=`Up to level ${S.level}`}
+  else if(r.length>=2&&r.slice(-2).every(x=>x<0.6)&&S.level>1){S.level--;P.recent=[];move=`Back to level ${S.level}`}
+  P.level=S.level;save();
+ }
+ if(!move)move=`Level ${S.level}`;
+ const pct=Math.round(acc*100);
+ const cheer=pct>=85?'Great round':pct>=60?'Good round':'Tough one';
+ app.innerHTML=`${top('Round '+(S.round+1)+' of '+S.rounds)}${steps(4)}
+ <div><h1>${cheer}</h1><p class="sub" style="margin-top:6px">${line}</p></div>
+ <div class="panel"><div class="big">${pct}%</div><div class="bar"><i style="width:${pct}%"></i></div><p>${move}</p></div>
+ <div class="end"><button class="btn" id="nx">${S.round+1<S.rounds?'Next':'Last step'}</button></div>`;
+ bindQuit();
+ document.getElementById('nx').addEventListener('click',()=>{S.round++;nextRound()});
+}
+
+/* ---------- Return check (long-term) ---------- */
+function returnCheck(){
+ const old=shuffle(P.seen.filter(s=>s.date!==today())).slice(0,3);
+ const fresh=shuffle(S.todayPics).slice(0,2);
+ let used=new Set([...S.todayPics.map(p=>p.icon),...P.seen.map(s=>s.p.icon)]);
+ if(ICON_KEYS.length-used.size<2)used=new Set([...fresh.map(p=>p.icon),...old.map(s=>s.p.icon)]);
+ const news=[newPic(used),newPic(used)];
+ const items=shuffle([...fresh.map(p=>({p,seen:true,old:false})),...old.map(s=>({p:s.p,seen:true,old:true,ref:s})),...news.map(p=>({p,seen:false}))]);
+ let k=0,right=0;
+ const draw=()=>{
+  const it=items[k];
+  app.innerHTML=`${top('Last step')}${steps(4)}
+  <div><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><h1>Seen it before?</h1><b style="font-size:20px">${k+1}/${items.length}</b></div>${hint('ret','Today or an earlier day. Some are new.')}</div>
+  <div style="display:flex;justify-content:center"><div class="t pic" style="width:min(60vw,220px)">${svg(it.p)}</div></div>
+  <div class="end"><p class="sub" id="fb" style="min-height:1.5em;text-align:center"></p><div class="yn"><button class="btn" id="y">Yes</button><button class="btn alt" id="n">No</button></div></div>`;
+  bindQuit();let locked=false;
+  const ans=yes=>{if(locked)return;locked=true;const ok=yes===it.seen;if(ok)right++;
+   if(it.old&&ok&&yes){P.kept++;it.ref.done=true}
+   document.getElementById('fb').textContent=ok?(it.old?'Right, from an earlier day':'Right'):(it.seen?'You saw it':'It was new');
+   later(()=>{k++;if(k<items.length)draw();else finishSession(right/items.length)},1500)};
+  document.getElementById('y').addEventListener('click',()=>ans(true));
+  document.getElementById('n').addEventListener('click',()=>ans(false));
+ };
+ draw();
+}
+function finishSession(retAcc){
+ P.seen=P.seen.filter(s=>!s.done);
+ shuffle(S.todayPics).slice(0,3).forEach(p=>P.seen.push({p,date:today()}));
+ P.seen=P.seen.slice(-12);
+ const acc=S.results.reduce((a,r)=>a+r.acc,0)/S.results.length;
+ const rec={date:today(),time:new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}),start:S.startLevel,end:S.level,acc,ret:retAcc,rounds:S.results.map(r=>({q:r.q,acc:Math.round(r.acc*100)})),low:S.low,feel:''};
+ P.sessions.push(rec);save();
+ app.innerHTML=`<div class="top"><span></span><b>Session done</b><span></span></div>
+ <div><h1>Done for today</h1><p class="sub" style="margin-top:6px">Average ${Math.round(acc*100)}%</p></div>
+ <div class="panel">${S.results.map(r=>`<div style="display:flex;justify-content:space-between"><span>${QTYPES.find(q=>q.id===r.q).name}</span><b>${Math.round(r.acc*100)}%</b></div>`).join('')}
+ <div style="display:flex;justify-content:space-between"><span>Seen it before?</span><b>${Math.round(retAcc*100)}%</b></div><div style="display:flex;justify-content:space-between"><span>Level</span><b>${S.startLevel===S.level?S.level:S.startLevel+' → '+S.level}</b></div></div>
+ <div class="panel"><b>How did that feel?</b><div class="row" id="feel"><button class="btn alt" data-f="Too easy">Too easy</button><button class="btn alt" data-f="Just right">Just right</button><button class="btn alt" data-f="Too hard">Too hard</button></div><p class="note" id="ft"></p></div>
+ <div class="end"><button class="btn" id="hm">Back to start</button></div>`;
+ app.querySelectorAll('#feel button').forEach(b=>b.addEventListener('click',()=>{rec.feel=b.dataset.f;save();app.querySelectorAll('#feel button').forEach(x=>x.style.outline=x===b?'3px solid var(--ink)':'');document.getElementById('ft').textContent='Thanks. Saved with this session.'}));
+ document.getElementById('hm').addEventListener('click',home);
+}
+
+/* ---------- History ---------- */
+function summaryText(){
+ const lines=['Glimpse prototype results','Current level: '+P.level+' | Sessions: '+P.sessions.length+' | Pictures kept past a day: '+P.kept];
+ P.sessions.forEach(s=>lines.push(`${s.date} ${s.time||''} | level ${s.start}->${s.end} | avg ${Math.round(s.acc*100)}% | final check ${Math.round(s.ret*100)}% | ${s.rounds.map(r=>r.q+' '+r.acc+'%').join(', ')}${s.low?' | low energy':''}${s.feel?' | felt: '+s.feel:''}`));
+ return lines.join('\n');
+}
+function history(){
+ const rows=P.sessions.slice().reverse().slice(0,15);
+ app.innerHTML=`<div class="top"><button class="t" style="width:44px;aspect-ratio:1;border-radius:22px;border:0" id="bk" aria-label="Back">&#8592;</button><b>My history</b><span></span></div>
+ <div><h1>Your results</h1><p class="sub" style="margin-top:6px">Saved on this phone only.</p></div>
+ ${rows.length?`<div class="scroll"><table><thead><tr><th>Date</th><th>Level</th><th>Avg</th><th>Final</th><th>Felt</th></tr></thead><tbody>${rows.map(s=>`<tr><td>${s.date.slice(5)}</td><td>${s.start===s.end?s.end:s.start+'→'+s.end}</td><td>${Math.round(s.acc*100)}%</td><td>${Math.round(s.ret*100)}%</td><td>${s.feel||''}</td></tr>`).join('')}</tbody></table></div>`:'<p class="sub">No sessions yet.</p>'}
+ <div class="panel"><b>Send your results to Joe</b><p class="note">Copies a short text summary you can paste into a message or email.</p><button class="btn" id="cp">Copy my results</button><p class="note" id="cpm"></p></div>
+ <div class="end"><button class="btn alt" id="rs">Reset all my data</button><p class="note" id="rsm"></p></div>`;
+ document.getElementById('bk').addEventListener('click',home);
+ document.getElementById('cp').addEventListener('click',async()=>{const m=document.getElementById('cpm');try{await navigator.clipboard.writeText(summaryText());m.textContent='Copied. Paste it into a message.'}catch(e){m.textContent='Copy was blocked here. Long-press the text below to copy it.';const pre=document.createElement('pre');pre.style.whiteSpace='pre-wrap';pre.style.fontSize='13px';pre.textContent=summaryText();m.after(pre)}});
+ let armed=false;document.getElementById('rs').addEventListener('click',e=>{const m=document.getElementById('rsm');if(!armed){armed=true;e.target.textContent='Tap again to erase everything';m.textContent='This clears your level and history on this phone.';return}P={level:1,recent:[],sessions:[],seen:[],kept:0,lowEnergy:false};save();home()});
+}
+
+home();
+}
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 // Network first, so updates arrive at once; the saved copy is only for when there is no signal.
 const CACHE = 'chess-trainer';
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', 'engine.js', 'puzzles.js', 'lessons.js', 'tactics.csv']))); self.skipWaiting(); });
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', 'engine.js', 'coach.js', 'puzzles.js', 'lessons.js', 'tactics.csv']))); self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);

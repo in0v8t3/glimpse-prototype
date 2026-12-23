@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chess trainer</title>
-<meta name="claude:search" content="A chess trainer for complete beginners, made for phones. Players learn how each piece moves on an interactive board, learn tactics, endgames, openings and planning, practise puzzles from real games, play the computer at eight strengths, and replay their costliest mistake. Several people can keep profiles on one phone, and play each other there or by sending moves as message links. Warm wood tones, with large hand-drawn pieces. Similar to a chess learning app or chess course.">
+<meta name="claude:search" content="A chess trainer for complete beginners, made for phones. Players learn how each piece moves on an interactive board, learn tactics, endgames, openings and planning, practise puzzles from real games, play the computer at eight strengths, and get a coach's report on each game, with lessons and puzzles for their weak spots. Several people can keep profiles on one phone, and play each other there or by sending moves as message links. Warm wood tones, with large hand-drawn pieces. Similar to a chess learning app or chess course.">
 <meta name="robots" content="noindex">
 <meta property="og:title" content="Chess trainer">
 <meta property="og:description" content="Learn chess from zero, and play your family by message.">
@@ -38,9 +38,9 @@ a.go{display:grid;place-items:center;text-decoration:none}
 .day{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .day li{background:var(--soft);border-radius:14px;padding:10px;text-align:center;font-size:15px}
 .day li.ok{background:var(--sun);color:#2b1a10}
-.nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .nav button{border:0;background:none;padding:6px 2px;display:grid;justify-items:center;gap:2px;min-height:96px}
-.nav svg{width:62px;height:62px}
+.nav svg{width:56px;height:56px}
 .list{display:flex;flex-direction:column}
 .list button,.list .r{display:flex;align-items:center;gap:14px;width:100%;min-height:64px;border:0;border-bottom:2px solid var(--line);background:none;text-align:left;padding:6px 2px}
 .list svg.pc{width:46px;height:46px;flex:none}.list b{flex:1;font-weight:600}.list small,.sub{color:var(--sub);font-size:15px}
@@ -72,12 +72,18 @@ a.go{display:grid;place-items:center;text-decoration:none}
 .pop{position:fixed;inset:0;background:#2b1a10b3;display:grid;place-items:center;z-index:9;padding:18px}
 .pop>div{background:var(--bg);border-radius:22px;padding:20px;width:100%;max-width:380px;display:flex;flex-direction:column;gap:14px;text-align:center}
 .pop .row button{background:var(--sq1);border:0;border-radius:14px;padding:6px}
+.why{display:block;width:100%;height:auto}
+.say2{font-size:27px;line-height:1.15}
+.mom button{align-items:flex-start;padding:12px 2px}.mom i{font-style:normal;font-weight:600;flex:none;width:30px;height:30px;border-radius:50%;background:#b5200c;color:#fff;display:grid;place-items:center;font-size:16px}.mom b{font-weight:500}
+.tip{background:var(--soft);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.hab{display:grid;gap:4px}.hab .meter{height:10px}
 .meter{height:12px;border-radius:6px;background:var(--line);overflow:hidden}.meter i{display:block;height:100%;width:0;background:var(--btn)}
 </style>
 </head>
 <body>
 <main id="app"><div class="body"><h1>Chess trainer</h1><p>Setting up the board…</p></div></main>
 <script src="engine.js"></script>
+<script src="coach.js"></script>
 <script src="puzzles.js"></script>
 <script src="lessons.js"></script>
 <script>
@@ -119,9 +125,21 @@ const day = (add = 0) => { const d = new Date(); d.setDate(d.getDate() + add); r
 const me = () => S.players[S.cur];
 const addPlayer = name => { S.players.push({ id: ++S.n, uid: rid(), name, col: COLS[S.players.length % COLS.length], done: {}, lvl: 1, lost: 0, won: 0, played: 0, skill: { mate: 0, free: 0, save: 0, safe: 0 }, seen: [], again: [], days: [], today: null, rev: null }); S.cur = S.players.length - 1; save(); };
 const today = () => { const p = me(); if (!p.today || p.today.d !== day()) p.today = { d: day(), puz: 0, game: 0, rep: 0 }; return p.today; };
+// Keeps the last ten full games for the coach.
+function record(u, g, res) {
+  const moves = [...g.moves];
+  u.games = [{ id: rid(), d: day(), op: g.vs === 'cpu' ? `Computer ${g.lvl}` : g.op, res, you: g.you, mv: moves }, ...(u.games || [])].slice(0, 10);
+  u.rev = { moves, you: g.you };
+}
 const mark = () => { const p = me(); if (!p.days.includes(day())) p.days.push(day()); save(); };
 const BASIC = LESSONS.filter(l => !l.s), MORE = LESSONS.filter(l => l.s);
+// What the coach would work on: the habit that shows up in the most recent games.
+const focus = p => COACH.habits(p.games || [])[0]?.[0];
+const lessonFor = (p, k) => LESSONS.find(l => !p.done[l.id] && COACH.HABITS[k].lessons.includes(l.id));
+const coachLesson = p => { const k = focus(p), l = k && lessonFor(p, k); return l?.s ? l : null; };
 const nextMore = p => { // the section with the fewest lessons done goes first
+  const pick = coachLesson(p);
+  if (pick) return pick;
   const left = MORE.filter(l => !p.done[l.id]), n = l => MORE.filter(x => x.s === l.s && p.done[x.id]).length;
   return left.sort((a, b) => n(a) - n(b))[0];
 };
@@ -207,14 +225,14 @@ function home() {
   if (!me()) return welcome();
   const p = me(), mine = S.mail.filter(g => g.pid === p.id).sort((a, b) => (myTurn(b) && !b.done) - (myTurn(a) && !a.done)), t = today(), k = learned(p), next = BASIC.find(l => !p.done[l.id]), more = nextMore(p);
   const all = (t.les || !more) && t.puz && t.game && t.rep;
-  const step = next ? [`Next: ${next.n.toLowerCase()}`, () => lesson(next)] : more && !t.les ? [`New lesson: ${more.n.toLowerCase()}`, () => lesson(more)] : !t.puz ? ['Next: 5 puzzles', () => practice(true)] : !t.game ? [S.game ? 'Continue your game' : 'Next: a game', () => S.game ? game() : setup()] : !t.rep ? ['Next: fix your mistake', review] : ['Play again', setup];
+  const step = next ? [`Next: ${next.n.toLowerCase()}`, () => lesson(next)] : more && !t.les ? [`${more === coachLesson(p) ? 'Coach’s pick' : 'New lesson'}: ${more.n.toLowerCase()}`, () => lesson(more)] : !t.puz ? ['Next: 5 puzzles', () => practice(true)] : !t.game ? [S.game ? 'Continue your game' : 'Next: a game', () => S.game ? game() : setup()] : !t.rep ? ['Next: see the coach', review] : ['Play again', setup];
   show(`<div class="hero"><button class="who" id="who"><span class="av" style="background:${p.col}">${esc(p.name[0].toUpperCase())}</span>${esc(p.name)}</button>
     <h1>${next ? k ? 'Learn the moves' : 'Let’s learn chess' : all ? 'Done for today' : 'Today’s training'}</h1>${art()}</div>
     <div class="body"><button class="go" id="go">${step[0]}</button>
     ${next ? `<div><div class="dots" aria-hidden="true">${BASIC.map(l => `<i class="${p.done[l.id] ? 'on' : ''}"></i>`).join('')}</div><p class="sub" style="margin-top:8px">${k} of ${BASIC.length} lessons done</p></div>` : `<ol class="day" style="grid-template-columns:repeat(${t.les || more ? 4 : 3},minmax(0,1fr))">${t.les || more ? `<li class="${t.les ? 'ok' : ''}">1 lesson</li>` : ''}<li class="${t.puz ? 'ok' : ''}">5 puzzles</li><li class="${t.game ? 'ok' : ''}">1 game</li><li class="${t.rep ? 'ok' : ''}">1 mistake</li></ol><p class="sub">Puzzle level ${rt(p)}. Computer strength ${p.lvl} of 8. ${p.days.length} ${p.days.length === 1 ? 'day' : 'days'} practised.</p>`}
     ${mine.length ? `<div class="list" id="ml">${mine.map(g => `<button data-g="${g.id}">${pc(6 * g.you)}<b>You and ${esc(g.op)}</b>${g.done ? '<small>Finished</small>' : myTurn(g) ? '<span class="done">Your move</span>' : '<small>Waiting</small>'}</button>`).join('')}</div>` : ''}
-    <nav class="nav"><button id="n1">${pc(2, '')}Lessons</button><button id="n2">${pc(5, '')}Puzzles</button><button id="n3">${pc(6, '')}Play</button></nav></div>`);
-  $('#go').onclick = step[1]; $('#who').onclick = family; $('#n1').onclick = lessons; $('#n2').onclick = () => practice(!next && !t.puz); $('#n3').onclick = setup;
+    <nav class="nav"><button id="n1">${pc(2, '')}Lessons</button><button id="n2">${pc(5, '')}Puzzles</button><button id="n3">${pc(6, '')}Play</button><button id="n4">${pc(3, '')}Coach</button></nav></div>`);
+  $('#go').onclick = step[1]; $('#who').onclick = family; $('#n1').onclick = lessons; $('#n2').onclick = () => practice(!next && !t.puz); $('#n3').onclick = setup; $('#n4').onclick = coach;
   if (mine.length) $('#ml').onclick = e => { const b = e.target.closest('button'); if (b) mailGame(S.mail.find(g => g.id === b.dataset.g)); };
   save();
 }
@@ -454,8 +472,9 @@ let REAL = [];
 const ready = fetch('tactics.csv').then(r => r.ok ? r.text() : '').then(t => { REAL = t.trim().split('\n').slice(1).map(x => { const [id, r, kind, f, line] = x.split(','); return { id, r: +r, kind, f, line }; }); }).catch(() => {});
 const rt = p => Math.round(p.rt ?? 500);
 const KIND = { smotheredMate: 'Checkmate!', fork: 'A fork: one piece, two targets.', pin: 'A pin: it couldn’t move.', skewer: 'A skewer: the king had to step aside.', discoveredAttack: 'A discovered attack.', capturingDefender: 'You took the guard.', deflection: 'You pulled the guard away.', trappedPiece: 'Trapped: nowhere to go.', promotion: 'The pawn gets through.', hangingPiece: 'It was free to take.' };
-function pickReal(p, used) {
-  const free = REAL.filter(z => !p.seen.includes('r' + z.id) && !used.includes(z.id));
+function pickReal(p, used, kinds) {
+  const free = REAL.filter(z => (!kinds || kinds.includes(z.kind)) && !p.seen.includes('r' + z.id) && !used.includes(z.id));
+  if (!free.length && kinds) return pickReal(p, used);
   if (!free.length) { p.seen = p.seen.filter(s => s[0] !== 'r'); return { k: 'real', id: REAL[Math.random() * REAL.length | 0].id }; }
   const near = free.sort((a, b) => Math.abs(a.r - rt(p)) - Math.abs(b.r - rt(p))).slice(0, 14), z = near[Math.random() * near.length | 0];
   p.seen.push('r' + z.id);
@@ -482,6 +501,16 @@ function pick(p, k) {
   p.seen.push(k + i);
   return { k, i };
 }
+// One puzzle for a habit.
+const train = (p, k, set) => { const h = COACH.HABITS[k]; return h.real && REAL.length ? pickReal(p, set.map(q => q.id), h.real) : pick(p, h.own || 'save'); };
+async function drill(k) {
+  const s0 = screen;
+  await Promise.race([ready, new Promise(r => setTimeout(r, 4000))]);
+  if (s0 !== screen) return;
+  const set = [];
+  while (set.length < 5) set.push(train(me(), k, set));
+  puzzle(set, 0, [], false, () => drill(k));
+}
 async function practice(daily) {
   const s0 = screen;
   await Promise.race([ready, new Promise(r => setTimeout(r, 4000))]);
@@ -490,6 +519,8 @@ async function practice(daily) {
   const s = p.days.length + p.seen.length;
   const op = pickOpen(p);
   if (op) set.push(op);
+  const fk = focus(p);
+  if (fk && set.length < 5) set.push(train(p, fk, set));
   for (let i = 0; REAL.length && i < (rt(p) < 700 ? 2 : 3); i++) set.push(pickReal(p, set.map(q => q.id)));
   for (let i = 0; set.length < 5; i++) set.push(pick(p, ks[(s + i) % 4]));
   puzzle(set, 0, [], daily);
@@ -506,13 +537,13 @@ function settle(p, q, right) { // missed positions come back after 1, 3, 7, then
   }
   save();
 }
-function puzzle(set, i, res, daily) {
+function puzzle(set, i, res, daily, more = () => practice(false)) {
   if (i >= set.length) {
     const n = res.filter(Boolean).length;
     if (daily) today().puz = 1;
     mark();
     show(`<div class="hero"><h1>${n} of ${set.length} right first time</h1>${art()}</div><div class="body">${n < set.length ? '<p>The ones you missed come back tomorrow.</p>' : ''}<button class="go" id="a">${daily ? 'Next' : 'Five more'}</button><button class="go b" id="c">Home</button></div>`);
-    $('#a').onclick = daily ? home : () => practice(false); $('#c').onclick = home;
+    $('#a').onclick = daily ? home : more; $('#c').onclick = home;
     return;
   }
   const q = set[i], z = getPuz(q), p = E.parse(z.f), side = q.k === 'real' ? -p.t : p.t;
@@ -521,7 +552,7 @@ function puzzle(set, i, res, daily) {
   show(stage(bar(`<div class="dots" role="img" aria-label="Puzzle ${i + 1} of ${set.length}">${set.map((_, j) => `<i class="${j < i ? res[j] ? 'on' : 'no' : ''}"></i>`).join('')}</div>`, q.k === 'safe' ? '' : ico('hint', 'hint', 'Show me')), `<p class="sub" style="text-align:center;margin-bottom:8px">You are ${side > 0 ? 'white' : 'black'}</p>`));
   $('#back').onclick = home;
   say(ask);
-  const next = () => puzzle(set, i + 1, [...res, !miss], daily);
+  const next = () => puzzle(set, i + 1, [...res, !miss], daily, more);
   const fin = () => { settle(me(), q, !miss); document.querySelectorAll('.dots i')[i].className = miss ? 'no' : 'on'; if (b) b.o.locked = 1; foot(['Next', next]); };
   let b = null;
   if (q.k === 'real') return runLine(z, ASK.real, (n, mate) => { miss = n; say(mate ? 'Checkmate!' : KIND[z.kind] || 'Well played.', 1); fin(); });
@@ -641,33 +672,16 @@ function game() {
     if (cpu) {
       if (won) { u.won++; u.lost = 0; if (g.lvl >= u.lvl && g.help < 4 && u.lvl < 8) { u.lvl = g.lvl + 1; note = `Next game: strength ${u.lvl}.`; } }
       else if (w && enough && ++u.lost > 1 && u.lvl > 1) { u.lvl--; u.lost = 0; note = `Next game: strength ${u.lvl}.`; }
-      if (g.kind === 'full' && enough) u.rev = { moves: g.moves, you: g.you }; else if (enough) today().rep = 1;
+      if (g.kind === 'full' && enough) record(u, g, w * g.you); else if (enough) today().rep = 1;
     } else if (w) { const x = won ? u : S.players.find(q => q.id === g.opId); if (x) x.won++; }
     S.game = null; save();
     say(w ? cpu ? won ? 'You won!' : 'The computer won' : `${won ? g.me : g.op} won!` : 'A draw', 1);
-    const btn = cpu && g.kind === 'full' && enough ? ['Find my costliest mistake', review] : ['Play again', setup];
+    const btn = cpu && g.kind === 'full' && enough ? ['Ask the coach', review] : ['Play again', setup];
     foot(btn, ['Home', home, 'b']);
-    $('#foot').insertAdjacentHTML('afterbegin', `<p style="text-align:center">${esc(why)}. ${note}</p>${cpu && g.kind === 'full' && enough && !g.from ? openCheck(g) : ''}`);
+    $('#foot').insertAdjacentHTML('afterbegin', `<p style="text-align:center">${esc(why)}. ${note}</p>`);
   }
   paint();
   if (cpu && p.t !== g.you) reply();
-}
-
-// Three opening habits, judged on your first twelve moves.
-function openCheck(g) {
-  if (g.moves.length < 20) return '';
-  const p = E.parse(E.START), y = g.you, home = y > 0 ? 7 : 0; let castled = false, centre = false; const out = new Set();
-  g.moves.slice(0, 24).forEach(m => {
-    if (p.t === y) {
-      const f = E.from(m), v = p.b[f] * y;
-      if (E.flag(m) === 2) castled = true;
-      if (v === 1 && ((f & 15) === 3 || (f & 15) === 4) && Math.abs((E.to(m) >> 4) - home) > 2) centre = true;
-      if ((v === 2 || v === 3) && f >> 4 === home) out.add(f);
-    }
-    E.make(p, m);
-  });
-  const li = (ok, t, no) => `<li class="${ok ? 'ok' : ''}">${ok ? t : no}</li>`;
-  return `<p class="sub" style="text-align:center">Your opening</p><ul class="day">${li(centre, 'Centre taken', 'No centre pawn')}${li(out.size > 2, 'Pieces out', `${out.size} of 4 pieces out`)}${li(castled, 'Castled', 'Didn’t castle')}</ul>`;
 }
 
 /* ---------- games by message ---------- */
@@ -757,7 +771,7 @@ function mailGame(g) {
     if (g.done) return;
     const u = me(), won = r[0] === g.you;
     g.done = 1;
-    if (g.moves.length > 5) { u.played++; today().game = 1; if (won) u.won++; if (g.kind === 'full') u.rev = { moves: g.moves, you: g.you }; mark(); }
+    if (g.moves.length > 5) { u.played++; today().game = 1; if (won) u.won++; if (g.kind === 'full') record(u, g, r[0] * g.you); mark(); }
     save();
   };
   const hand = (text, then) => () => send(text, linkOf({ ...g, moves: all() }), () => { if (g.draft) { g.moves.push(g.draft); g.draft = null; } then?.(); save(); paint(); });
@@ -772,7 +786,7 @@ function mailGame(g) {
       count(r);
       say(!r[0] ? 'A draw' : r[0] === g.you ? 'You won!' : `${g.op} won`, 1);
       const bs = [['Play again', () => { opt = { ...opt, vs: 'mail', kind: g.kind, you: -g.you }; setup(); $('#nm').value = g.op; }]];
-      if (me().rev?.moves === g.moves || me().rev && String(me().rev.moves) === String(g.moves)) bs.unshift(['Find my costliest mistake', review]);
+      if (me().rev?.moves === g.moves || me().rev && String(me().rev.moves) === String(g.moves)) bs.unshift(['Ask the coach', review]);
       // the loser of a sent game may not have seen it yet
       foot(...bs.map((x, i) => i ? [...x, 'b'] : x), ['Send the result again', hand(`Chess: our game is over${hi}.`), 'b'], ['Remove from list', () => { S.mail = S.mail.filter(x => x !== g); save(); home(); }, 'b']);
       $('#foot').insertAdjacentHTML('afterbegin', `<p style="text-align:center">${esc(r[1])}.</p>`);
@@ -796,8 +810,8 @@ const un64 = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')),
 const pipe = async (u, T) => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(T)).arrayBuffer());
 async function packPlayer(p) {
   p.uid ??= rid(); save();
-  const { id, rev, today, ...x } = p;
-  const u = new TextEncoder().encode(JSON.stringify({ ...x, today, seen: p.seen.slice(-300) }));
+  const { id, rev, today, games, ...x } = p;
+  const u = new TextEncoder().encode(JSON.stringify({ ...x, games: (games || []).map(({ mv, ...g }) => g), today, seen: p.seen.slice(-300) }));
   return `${HERE}#p.` + b64(await pipe(u, new CompressionStream('deflate-raw')));
 }
 async function moveOut() {
@@ -820,6 +834,12 @@ function clean(x) { // a player from a link: keep only fields we know, in the fo
   p.seen = arr(x.seen).filter(v => str(v) && /^\w{1,20}$/.test(v)).slice(-300);
   p.days = arr(x.days).filter(date);
   p.today = date(x.today?.d) ? { d: x.today.d, les: +!!x.today.les, puz: +!!x.today.puz, game: +!!x.today.game, rep: +!!x.today.rep } : null;
+  p.games = arr(x.games).slice(0, 10).flatMap(g => {
+    if (!g || !date(g.d)) return [];
+    const cats = {};
+    for (const k in COACH.HABITS) if (g.cats?.[k] > 0) cats[k] = int(g.cats[k], 1, 99, 1);
+    return [{ id: rid(), d: g.d, op: str(g.op) ? g.op.slice(0, 16) : '', res: int(g.res, -1, 1, 0), you: g.you === -1 ? -1 : 1, cats }];
+  });
   p.again = arr(x.again).slice(0, 300).flatMap(a => {
     try {
       const q = { k: a.k, box: int(a.box, 0, 3, 0), due: date(a.due) ? a.due : day() };
@@ -841,61 +861,95 @@ async function moveIn(h) {
   $('#c').onclick = home;
 }
 
-/* ---------- replay the costliest mistake ---------- */
-function explain(p, m, best) {
-  const now = E.make(p, m), r = E.roots(p, 3)[0], opp = p.t > 0 ? 'White' : 'Black';
-  let t = '';
-  if (r) {
-    const u = E.make(p, r.m), mate = E.status(p) === 'mate'; E.undo(p, u);
-    const v = E.flag(r.m) === 1 ? 1 : Math.abs(p.b[E.to(r.m)]);
-    if (mate) t = `This let ${opp} checkmate you.`;
-    else if (r.s > 9e4) t = `This let ${opp} force checkmate.`;
-    else if (v > 1) t = `This let ${opp} take your ${NAMES[v]}.`;
-  }
-  E.undo(p, now);
-  if (best.s > 9e4) t = best.s === E.MATE - 1 ? 'You had checkmate here.' : 'You had a forced checkmate here.';
-  else if (!t) { const v = Math.abs(p.b[E.to(best.m)]); t = v > 1 ? `You could have taken the ${NAMES[v]}.` : 'There was a much better move here.'; }
-  return t;
+/* ---------- the coach ---------- */
+const reports = new Map(); // by game id, so going back is instant
+function read(games, then) { // works through games that still need it, with a progress bar
+  const todo = games.filter(g => g.mv && !reports.has(g.id));
+  if (!todo.length) return then();
+  show(`<div class="hero"><h1>The coach is looking at your game${todo.length > 1 ? 's' : ''}</h1>${art()}</div><div class="body"><div class="meter"><i id="mt"></i></div></div>`);
+  let i = 0, r = COACH.reader(todo[0].mv, todo[0].you);
+  const tick = () => {
+    const f = r.step(60);
+    $('#mt').style.width = (i + f) / todo.length * 100 + '%';
+    if (f >= 1) {
+      const rep = r.report(todo[i].res);
+      reports.set(todo[i].id, rep); todo[i].cats = rep.cats; save();
+      if (++i === todo.length) return later(then, 150);
+      r = COACH.reader(todo[i].mv, todo[i].you);
+    }
+    later(tick, 0);
+  };
+  later(tick, 30);
 }
-function review() {
+function review() { // the latest game
   const u = me(), R = u.rev;
   if (!R) { today().rep = 1; return home(); }
-  show(`<div class="hero"><h1>Looking through your game</h1>${art()}</div><div class="body"><div class="meter"><i id="mt"></i></div></div>`);
-  const p = E.parse(E.START); let i = 0, worst = null;
-  const tick = () => {
-    const end = performance.now() + 60;
-    while (i < R.moves.length && performance.now() < end) {
-      const m = R.moves[i++];
-      if (p.t === R.you) {
-        const r = E.roots(p, 3), x = r.find(y => y.m === m), loss = E.win(r[0].s) - E.win(x.s);
-        if (loss > .13 && (!worst || loss > worst.loss)) worst = { loss, f: E.fen(p), m, best: r[0], a: r.filter(y => E.win(r[0].s) - E.win(y.s) < .05).map(y => y.m) };
-      }
-      E.make(p, m);
-    }
-    $('#mt').style.width = i / R.moves.length * 100 + '%';
-    if (i < R.moves.length) later(tick, 0); else later(() => fix(worst), 200);
-  };
-  later(tick, 50);
-}
-function fix(w) {
-  const done = () => { me().rev = null; today().rep = 1; mark(); };
-  if (!w) {
-    done();
-    show(`<div class="hero"><h1>No big mistakes. Nicely played.</h1>${art()}</div><div class="body"><button class="go" id="a">Home</button></div>`);
-    $('#a').onclick = home; return;
+  let g = (u.games || []).find(x => String(x.mv) === String(R.moves));
+  if (!g) { // a game from before the coach existed
+    const p = E.parse(E.START); R.moves.forEach(m => E.make(p, m));
+    record(u, { moves: R.moves, you: R.you, op: 'Computer' }, E.status(p) === 'mate' ? -p.t * R.you : 0); g = u.games[0];
   }
+  report(g, home);
+}
+const RES = { 1: 'Won', 0: 'Draw', [-1]: 'Lost' };
+const when = d => { const [y, m, n] = d.split('-').map(Number); return d === day() ? 'today' : d === day(-1) ? 'yesterday' : new Date(y, m - 1, n).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+function chart(R) { // your chance of winning, move by move
+  const W = 340, H = 120, n = R.line.length, X = i => 8 + i * (W - 16) / Math.max(1, n - 1), Y = w => 10 + (1 - w) * (H - 20);
+  const pts = R.line.map((l, i) => `${X(i).toFixed(1)} ${Y(l.w).toFixed(1)}`);
+  const dots = R.top.map((t, k) => { const i = Math.min(n - 1, R.line.findIndex(l => l.n === t.n) + 1), x = X(i), y = Math.min(H - 14, Math.max(14, Y(t.w))); return `<circle cx="${x}" cy="${y}" r="11" fill="#b5200c"/><text x="${x}" y="${y + 4.5}" text-anchor="middle" font-size="13" font-weight="600" fill="#fff">${k + 1}</text>`; }).join('');
+  return `<svg class="why" viewBox="0 0 ${W} ${H}" role="img" aria-label="Your chances through the game"><rect width="${W}" height="${H}" rx="14" fill="var(--soft)"/><path d="M8 ${H / 2}H${W - 8}" stroke="var(--line)" stroke-width="2" stroke-dasharray="4 5"/><text x="12" y="22" font-size="13" fill="var(--sub)">Winning</text><text x="12" y="${H - 11}" font-size="13" fill="var(--sub)">Losing</text><path d="M${pts.join('L')}" fill="none" stroke="var(--btn)" stroke-width="3" stroke-linejoin="round"/>${dots}</svg>`;
+}
+function workOn(k) { // a habit with its tip and ways to train it
+  const h = COACH.HABITS[k], l = lessonFor(me(), k);
+  return { html: `<div class="tip"><h2>${h.n}</h2><p>${h.tip}</p>${l ? `<button class="go b" id="wl" style="background:var(--bg)">Lesson: ${l.n.toLowerCase()}</button>` : ''}<button class="go b" id="wp" style="background:var(--bg)">5 puzzles on this</button></div>`,
+    bind() { if (l) $('#wl').onclick = () => lesson(l); $('#wp').onclick = () => drill(k); } };
+}
+function report(g, back) {
+  read([g], () => {
+    const R = reports.get(g.id), w = R.worst, here = () => report(g, back);
+    if (!w && String(me().rev?.moves) === String(g.mv)) { me().rev = null; today().rep = 1; mark(); }
+    const wk = R.main && workOn(R.main), li = (ok, a, b) => `<li class="${ok ? 'ok' : ''}">${ok ? a : b}</li>`;
+    show(`${bar(`<h2>${RES[g.res]}${g.op ? ` against ${esc(g.op)}` : ''}</h2>`)}<div class="body"><h1 class="say2">${R.head}</h1>${chart(R)}
+      ${w ? `<div class="list mom">${R.top.map((t, i) => `<button data-i="${i}"><i>${i + 1}</i><b>Move ${t.n}. ${t.why}</b></button>`).join('')}</div><button class="go" id="fx">${g.fixed ? 'Replay' : 'Fix'} move ${w.n}</button>` : ''}
+      ${wk ? `<h2>Work on this</h2>${wk.html}` : ''}
+      ${R.op ? `<h2>Your opening</h2><ul class="day">${li(R.op.centre, 'Centre taken', 'No centre pawn')}${li(R.op.out > 2, 'Pieces out', `${R.op.out} of 4 pieces out`)}${li(R.op.castled, 'Castled', 'Didn’t castle')}</ul>` : ''}
+      <button class="go b" id="hm">${back === home ? 'Home' : 'All games'}</button></div>`);
+    $('#back').onclick = $('#hm').onclick = back;
+    wk?.bind();
+    if (w) { $('#fx').onclick = () => fix(w, g, here); $('.mom').onclick = e => { const b = e.target.closest('button'); if (b) fix(R.top[+b.dataset.i], g, here); }; }
+  });
+}
+function coach() {
+  const u = me(), gs = u.games || [];
+  if (!gs.length) {
+    show(`<div class="hero"><h1>Your coach</h1>${art()}</div><div class="body"><p>Play a full game. I’ll show you why it went the way it did, and what to work on.</p><button class="go" id="a">Play a game</button><button class="go b" id="c">Home</button></div>`);
+    $('#a').onclick = () => { opt.kind = 'full'; setup(); }; $('#c').onclick = home; return;
+  }
+  read(gs.filter(g => !g.cats), () => {
+    const hs = COACH.habits(gs).slice(0, 3), seen = Math.min(8, gs.length), wk = hs.length && workOn(hs[0][0]);
+    show(`${bar('<h2>Coach</h2>')}<div class="body">${wk ? `<h1 class="say2">Work on this next</h1>${wk.html}` : '<h1 class="say2">No bad habits in your latest games. Try a stronger computer.</h1>'}
+      ${hs.length ? `<h2>What costs you most</h2>${hs.map(([k, , n]) => `<div class="hab"><span>${COACH.HABITS[k].n}</span><div class="meter"><i style="width:${n / seen * 100}%"></i></div><small class="sub">In ${n} of your last ${seen === 1 ? 'game' : `${seen} games`}</small></div>`).join('').replace(/In 1 of your last game</g, 'In your last game<')}` : ''}
+      <h2>Your games</h2><div class="list" id="gl">${gs.map((g, i) => g.mv ? `<button data-i="${i}">${pc(6 * g.you)}<b>${RES[g.res]}${g.op ? ` against ${esc(g.op)}` : ''}<br><small>${when(g.d)}</small></b></button>` : `<div class="r">${pc(6 * g.you)}<b>${RES[g.res]}${g.op ? ` against ${esc(g.op)}` : ''}<br><small>${when(g.d)}</small></b></div>`).join('')}</div></div>`);
+    $('#back').onclick = home;
+    if (wk) wk.bind();
+    $('#gl').onclick = e => { const b = e.target.closest('button'); if (b) report(gs[+b.dataset.i], coach); };
+  });
+}
+// Replay one mistake and find the better move.
+function fix(w, g, back) {
   const p = E.parse(w.f);
-  show(stage(bar('<h2>Your costliest move</h2>', ico('hint', 'hint', 'Show me'))));
-  $('#back').onclick = home;
-  say(explain(p, w.m, w.best));
+  show(stage(bar(`<h2>Move ${w.n}</h2>`, ico('hint', 'hint', 'Show me'))));
+  $('#back').onclick = back;
+  say(w.why);
   let miss = 0;
   const b = Board($('#b'), { p, flip: p.t < 0, locked: 1, arrow: slideOf(w.m), ac: '#b5200c', moves: () => E.moves(p), onBad: () => say(E.inCheck(p) ? 'Your king is in check.' : 'Find a better move.'),
     onMove(m) {
       if (!w.a.includes(m)) { miss++; say(m === w.m ? 'That’s the one you played.' : miss > 1 ? 'Here’s the move. Play it.' : 'Not that one. Try again.'); if (miss > 1) b.o.arrow = slideOf(w.best.m); b.draw(); return; }
       E.make(p, m); b.o.last = slideOf(m); b.o.locked = 1; b.draw(slideOf(m)); say('Much better.', 1);
       if (!me().again.some(a => a.f === w.f)) me().again.push({ k: 'own', f: w.f, a: w.a, box: 0, due: day(1) });
-      done();
-      foot(['Done', home]);
+      g.fixed = 1; if (String(me().rev?.moves) === String(g.mv)) me().rev = null;
+      today().rep = 1; mark();
+      foot(['Back to the coach', back], ['Home', home, 'b']);
       $('#foot').insertAdjacentHTML('afterbegin', '<p class="sub" style="text-align:center">You’ll see this position again tomorrow.</p>');
     } });
   const open = () => { if (b.o.locked && !b.o.last) { b.o.locked = 0; b.o.arrow = null; b.o.ac = ''; b.draw(); say('Find a better move.'); $('#foot').innerHTML = ''; } };

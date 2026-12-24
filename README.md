@@ -12,6 +12,14 @@ The whole game is `index.html`. Each player's progress is saved in their own bro
 
 Play it at https://in0v8t3.github.io/glimpse-prototype/chess/
 
-`games/` is a start page that lists both games: https://in0v8t3.github.io/glimpse-prototype/games/
+`games/` is a start page that lists all the games: https://in0v8t3.github.io/glimpse-prototype/games/
 
 The puzzles in `chess/tactics.csv`, and those in the tactics lessons, come from the [Lichess puzzle database](https://database.lichess.org/) (CC0).
+
+## Spanish town
+
+`spanish/` teaches everyday Spanish from zero: pictures, recorded words, sentence building, and conversations you can speak or tap.
+
+Play it at https://in0v8t3.github.io/glimpse-prototype/spanish/
+
+Speaking uses the browser's own speech recognition, so it needs Chrome (or another browser that has it) and permission to use the microphone. The browser's maker processes the audio; the game itself keeps no recordings. The voices were made with [Kokoro](https://github.com/thewh1teagle/kokoro-onnx) and [Piper](https://github.com/OHF-Voice/piper1-gpl).

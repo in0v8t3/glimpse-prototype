@@ -73,7 +73,8 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 .slot.ok{border-color:var(--goodline)}.slot.no{border-color:var(--badline)}
 .tiles{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;width:100%}
 .tile{border:2px solid var(--line);background:var(--soft);border-radius:14px;min-height:48px;padding:6px 14px;font-size:20px;font-weight:600}
-.tile:disabled{opacity:.25}
+.tile:disabled{opacity:.25}.tile[aria-pressed=true]{background:#ffd34d;color:#123c46;border-color:#123c46}.tile[aria-pressed=true]:disabled{opacity:1}
+.slot .how{font-size:inherit}.tiles[data-r='1']{border-top:2px solid var(--line);padding-top:12px}.play:has(.tiles[data-r]) .tile{font-size:17px;padding:6px 11px;min-height:44px}.play:has(.tiles[data-r]) .tiles{gap:8px}
 .chat{flex:1;width:100%;display:flex;flex-direction:column;gap:12px;justify-content:flex-end}
 .msg{display:flex;gap:10px;align-items:end;max-width:92%}.msg.y{align-self:flex-end}
 .folk{width:58px;height:58px;border-radius:50%;background:#8bd8e4;flex:none}
@@ -123,6 +124,8 @@ addEventListener('error', () => {
 <script src="voice-es.js?v=b51f300c"></script>
 <script src="daily-voice.js?v=8ceb38da"></script>
 <script src="daily.js?v=e356aa39"></script>
+<script src="verbs.js?v=23133874"></script>
+<script src="frases-voice.js?v=d94df755"></script>
 <script src="pics.js?v=6107c819"></script>
 <script>
 {
@@ -155,10 +158,12 @@ function useAccent() {
   PLACES.forEach((p, i) => { p.words = LATIN[i].words.map(l => l.map(w => { const n = fix(w); if (w[0] === 'jugo' && spain()) n[4] = 'In Latin America, say un jugo.'; n[0] = w[0]; n[3] = w[3]; return n; })); p.talk = fix(LATIN[i].talk); });
   WORDS = listWords(); byKey = Object.fromEntries(WORDS.map(w => [w.k, w]));
 }
+// Sentence pieces: beginnings (b) and endings (e) of each verb. They come back for review like words, always inside a whole sentence.
+const BITS = VERBS.flatMap(v => [...v.say.map((x, i) => ({ v, t: 'b', i })), ...v.end.map((x, i) => ({ v, t: 'e', i }))].map(x => ({ ...x, k: `f_${v.id}.${x.t}${x.i}` })));
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 const stages = p => [...p.words.map((_, i) => p.id + i), p.id + 'T']; // the word lessons, then the conversation
 const lit = p => stages(p).filter(s => S.done[s]).length;
-const due = () => WORDS.filter(w => S.w[w.k] && S.w[w.k].d <= day()).sort((a, b) => S.w[a.k].b - S.w[b.k].b);
+const due = () => [...WORDS, ...BITS].filter(w => S.w[w.k] && S.w[w.k].d <= day()).sort((a, b) => S.w[a.k].b - S.w[b.k].b);
 const next = () => { for (const p of PLACES) for (const s of stages(p)) if (!S.done[s]) return [p, s]; return null; };
 const stageName = (p, s) => s.endsWith('T') ? `Talk with ${p.who}` : `Words ${+s.slice(p.id.length) + 1}`;
 function grade(w, ok) {
@@ -171,6 +176,7 @@ const mark = () => { if (!S.days.includes(day())) S.days.push(day()); save(); };
 // Clips play through one audio context that stays awake during the game, because phones drop the first instant of a sound after silence.
 let ac, soundOff = false, playing = null, awake = false;
 const TAPES = { la: { file: 'voice.mp3?v=620ba870', map: VOICE }, es: { file: 'voice-es.mp3?v=dc2291a0', map: VOICE_ES }, daily: { file: 'daily-voice.mp3?v=50911e62', map: VOICE_DAILY } };
+for (const [k, t] of Object.entries(VOICE_FRASES)) TAPES['f_' + k] = t; // one recording per verb, loaded when needed
 const accent = () => spain() ? 'es' : 'la';
 // Loads a recording once; asks again only if it failed.
 function loadSound(name) {
@@ -197,24 +203,33 @@ async function wake() { // called from a tap; keeps the speaker on with a hiss f
 }
 const hush = () => { const p = playing; playing = null; if (p) { try { p.node?.stop(); } catch (e) {} p.end(); } };
 // Resolves when the clip has ended, was replaced, or could not play.
-function speak(voice, text, set = accent()) {
+// slower: stretches a clip that has no slow recording of its own, keeping its pitch.
+function speak(voice, text, set = accent(), slower) {
   hush();
   return new Promise(end => {
     const me = playing = { end };
     (async () => {
       try {
         await Promise.all([loadSound(set), wake()]);
-        const { tape, map, clips } = TAPES[set], k = voice + '|' + text, c = map[k]; if (!tape || !c) return end();
+        const { tape, map, clips } = TAPES[set], k = voice ? voice + '|' + text : text, c = map[k]; if (!tape || !c) return end();
+        if (slower) {
+          const a = new Audio(URL.createObjectURL(new Blob([tape.slice(c[0], c[0] + c[1])], { type: 'audio/mpeg' })));
+          a.playbackRate = .68; me.node = { stop: () => a.pause() };
+          a.onended = () => { if (playing === me) playing = null; URL.revokeObjectURL(a.src); end(); };
+          if (playing !== me) return end();
+          if (await a.play().then(() => 1, () => 0)) return void setTimeout(end, 9000);
+        }
         const buf = clips[k] ||= await ac.decodeAudioData(tape.slice(c[0], c[0] + c[1]));
         if (playing !== me) return end();
-        const n = me.node = ac.createBufferSource(); n.buffer = buf; n.connect(ac.destination);
+        const n = me.node = ac.createBufferSource(); n.buffer = buf; if (slower) n.playbackRate.value = .8; n.connect(ac.destination);
         n.onended = () => { if (playing === me) playing = null; end(); };
         n.start(ac.currentTime + .03); setTimeout(end, buf.duration * 1000 + 1500);
       } catch (e) { end(); }
     })();
   });
 }
-const say = (w, slow) => speak(slow ? 's' : 'w', w.es);
+const say = (w, slow) => w.v ? speak('', w.es, 'f_' + w.v.id, slow) : speak(slow ? 's' : 'w', w.es);
+const like = w => soundsLike(w.es, !!w.v || spain()); // the sentences are always in Spain's Spanish
 document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); });
 function blip(ok) { // small right or wrong sound
   try { const t = ac.currentTime; for (const [f, s] of ok ? [[660, 0], [990, .09]] : [[220, 0]]) { const o = ac.createOscillator(), g = ac.createGain(); o.type = ok ? 'sine' : 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(.12, t + s); g.gain.exponentialRampToValueAtTime(.001, t + s + .22); o.connect(g).connect(ac.destination); o.start(t + s); o.stop(t + s + .24); } } catch (e) {}
@@ -290,7 +305,7 @@ function show(html) { screen++; stopMic(); hush(); app.innerHTML = html; scrollT
 const wireSound = w => { $('#hear').onclick = () => say(w); $('#slow').onclick = () => say(w, true); };
 
 function home() {
-  const nx = next(), d = due(), known = Object.keys(S.w).length;
+  const nx = next(), d = due(), known = [...WORDS, ...BITS].filter(w => S.w[w.k]).length;
   const st = r => `<div class="st">${r.map(p => { const i = PLACES.indexOf(p); return `<button data-p="${p.id}" class="${nx && nx[0] === p ? 'now' : ''}" aria-label="${p.name}, ${p.en}, ${lit(p)} of ${stages(p).length} done">${house(i, lit(p), stages(p).length)}<span>${p.name}</span></button>`; }).join('')}</div>`;
   show(`<div class="town"><i class="sun"></i><h1>Spanish town</h1>${st(PLACES.slice(0, 4))}${st(PLACES.slice(4))}</div>
   <div class="body"><div class="warn" id="warn" ${soundOff ? '' : 'hidden'}>The voices didn’t load.<button id="again">Try again</button></div>
@@ -298,10 +313,12 @@ function home() {
   ${nx ? `<button class="go ${d.length ? 'b' : ''}" id="next">${known ? 'Next' : 'Start'}: ${nx[0].name}, ${stageName(...nx).replace(/^[WT]/, c => c.toLowerCase())}</button>` : '<h2>Every window is lit. ¡Muy bien!</h2>'}
   ${WEB ? '' : `<a class="go b" href="${HOME + carry()}" target="_blank" rel="noopener">Speak out loud: open in Chrome</a>`}
   ${Object.keys(S.done).length ? `<button class="go b" id="day">${S.talks?.[day()] ? 'Talk with someone else' : `Today’s talk: ${todays().who}`}</button>` : ''}
-  <p class="sub">${known ? `${known} of ${WORDS.length} words met. ${S.days.length} ${S.days.length === 1 ? 'day' : 'days'} of practice.${S.said?.length ? ` Your last ${Math.min(S.said.length, 20)} spoken answers: ${Math.round(S.said.slice(-20).reduce((a, b) => a + b, 0) / Math.min(S.said.length, 20))}% clear.` : ''}` : 'Finish a lesson to light a window. Turn your sound on.'}</p>
+  <button class="go b" id="verbs">Build your own sentences</button>
+  <p class="sub">${known ? `${known} of ${WORDS.length + BITS.length} words and phrases met. ${S.days.length} ${S.days.length === 1 ? 'day' : 'days'} of practice.${S.said?.length ? ` Your last ${Math.min(S.said.length, 20)} spoken answers: ${Math.round(S.said.slice(-20).reduce((a, b) => a + b, 0) / Math.min(S.said.length, 20))}% clear.` : ''}` : 'Finish a lesson to light a window. Turn your sound on.'}</p>
   <div class="seg" role="group" aria-label="Which Spanish"><button data-a="es" aria-pressed="${spain()}">Spain</button><button data-a="la" aria-pressed="${!spain()}">Latin America</button></div></div>`);
   $$('[data-a]').forEach(b => b.onclick = () => { S.acc = b.dataset.a; save(); useAccent(); loadSound(accent()); const y = scrollY; home(); scrollTo(0, y); });
   $('#day')?.addEventListener('click', daily);
+  $('#verbs').onclick = verbs;
   $$('[data-p]').forEach(b => b.onclick = () => place(PLACES.find(p => p.id === b.dataset.p)));
   $('#next')?.addEventListener('click', () => start(...nx));
   $('#rev')?.addEventListener('click', review);
@@ -335,7 +352,7 @@ function start(p, s) {
 }
 function review() {
   const ws = due().slice(0, 12);
-  run = { q: shuffle(ws).map((w, i) => [['hear', ask(w), 'aloud'][i % 3], w]), i: 0, total: ws.length, miss: new Set(), ws, end: () => finish(null, `${ws.length} words reviewed`), quit: home };
+  run = { q: shuffle(ws).map((w, i) => w.v ? [['catch', 'order', 'aloud'][i % 3], around(w)] : [['hear', ask(w), 'aloud'][i % 3], w]), i: 0, total: ws.length, miss: new Set(), ws, end: () => finish(null, `${ws.length} words reviewed`), quit: home };
   step();
 }
 function step() {
@@ -346,7 +363,7 @@ function step() {
 const frame = inner => { show(`<div class="bar">${ico('x', 'quit', 'Stop')}<div class="prog"><i style="width:${run.i / run.q.length * 100}%"></i></div></div><div class="play">${inner}</div>`); $('#quit').onclick = run.quit; };
 const forward = () => { run.i++; step(); };
 const later = async (promise, ms) => { const at = screen; await promise; setTimeout(() => { if (at === screen) forward(); }, ms); };
-const missed = w => { run.miss.add(w.k); const [k] = run.q[run.i]; run.q.push([k, w]); };
+const missed = (w, ks = w.ks || [w.k]) => { ks.forEach(k => run.miss.add(k)); const [k] = run.q[run.i]; run.q.push([k, w]); };
 // Wrong choices: same place first, then other words already met, then any.
 function others(w, n, ok = () => true) {
   const good = x => x !== w && clean(x.es) !== clean(w.es) && x.en !== w.en && ok(x);
@@ -403,7 +420,7 @@ const STEP = {
     };
   },
   aloud(w) {
-    frame(`<div class="top">${w.pc ? pic(w.pc, 'xl') : ''}<div class="big">${w.en}</div><div class="big" id="ans" hidden><span lang="es">${w.es}</span><p class="how">${soundsLike(w.es, spain())}</p></div><div id="s" hidden>${spk}</div></div><p class="note" id="note" aria-live="polite">Say it in Spanish, out loud</p>${micOff ? '' : micBtn('Tap and speak')}<div id="end" style="width:100%"><button class="go ${micOff ? '' : 'b'}" id="chk">${micOff ? 'Check' : 'Show me'}</button></div>`);
+    frame(`<div class="top">${w.pc ? pic(w.pc, 'xl') : ''}<div class="big">${w.en}</div><div class="big" id="ans" hidden><span lang="es">${w.es}</span><p class="how">${like(w)}</p></div><div id="s" hidden>${spk}</div></div><p class="note" id="note" aria-live="polite">Say it in Spanish, out loud</p>${micOff ? '' : micBtn('Tap and speak')}<div id="end" style="width:100%"><button class="go ${micOff ? '' : 'b'}" id="chk">${micOff ? 'Check' : 'Show me'}</button></div>`);
     wireSound(w); let best = false, tried = 0;
     const self = () => { // no microphone: the player judges
       $('#ans').hidden = $('#s').hidden = false; say(w);
@@ -414,17 +431,114 @@ const STEP = {
     };
     $('#chk').onclick = self;
     if ($('#mic')) $('#mic').onclick = async () => {
-      const t = await attempt($('#note')); if (!t) { if (micOff && $('#chk')) { $('#chk').textContent = 'Check'; $('#chk').className = 'go'; } else if (micOff && $('#skip')) self(); return; }
-      const g = gradeSpeech(w.es, t); tried++; best ||= passed(g); spoken(g); blip(passed(g));
-      $('.top').innerHTML = `<p>${w.en}</p>${gradeHTML(g)}`; wireSound(w); $('#note').textContent = g.score >= .84 ? '' : `I heard: ${t[0]}`;
+      const t = await attempt($('#note'), w.v ? 'es-ES' : undefined); if (!t) { if (micOff && $('#chk')) { $('#chk').textContent = 'Check'; $('#chk').className = 'go'; } else if (micOff && $('#skip')) self(); return; }
+      const g = gradeSpeech(w.es, t), swap = w.v && whoElse(w, t), good = passed(g) && !swap; tried++; best ||= good; spoken(g); blip(good);
+      $('.top').innerHTML = `<p>${w.en}</p>${gradeHTML(g)}`; wireSound(w); $('#note').textContent = swap ? `I heard: ${swap[0]} (${swap[1]})` : g.score >= .84 ? '' : `I heard: ${t[0]}`;
+      if (swap) $('.grade b').textContent = 'Good Spanish, different meaning';
       $('#mic').classList.add('s'); $('#mic span').textContent = 'Say it again';
       $('#end').innerHTML = '<button class="go" id="fwd">Next</button>'; $('#fwd').onclick = () => { if (!best) missOnce(w); forward(); };
-      if (!passed(g)) wait(300).then(() => { if ($('#fwd')) say(w, tried > 1); });
+      if (!good) wait(300).then(() => { if ($('#fwd')) say(w, tried > 1); });
     };
   }
 };
 // A word that did not come through comes back once in this lesson, not forever: recognisers struggle with very short words.
-function missOnce(w) { if (run.miss.has(w.k)) return; missed(w); }
+function missOnce(w) { if ((w.ks || [w.k]).some(k => run.miss.has(k))) return; missed(w); }
+
+/* ---------- your own sentences: a beginning and an ending of a verb ---------- */
+const PARTS = [{ name: 'Me and you', b: [0, 1, 2], e: [0, 1, 2, 3] }, { name: 'Everyone else', b: [3, 4, 5, 6], e: [4, 5, 6, 7] }, { name: 'Say what you want' }];
+const did = v => PARTS.filter((_, n) => S.done[`f_${v.id}${n}`]).length;
+const nextVerb = () => { for (const v of VERBS) for (let n = 0; n < 3; n++) if (!S.done[`f_${v.id}${n}`]) return [v, n]; return null; };
+const sen = (v, b, e) => { const [es, en] = sentence(v, b, e); return { v, b, e, es, en, ks: [`f_${v.id}.b${b}`, `f_${v.id}.e${e}`] }; };
+const any = a => a[Math.random() * a.length | 0];
+// The pieces met so far, in this lesson or before; all of them if that is too few to choose from.
+const met = (v, t) => { const all = BITS.filter(x => x.v === v && x.t === t), m = all.filter(x => S.w[x.k] || run?.ws.includes(x)); return (m.length > 2 ? m : all).map(x => x.i); };
+const around = x => x.t === 'b' ? sen(x.v, x.i, any(met(x.v, 'e'))) : sen(x.v, any(met(x.v, 'b')), x.i);
+// Said clearly, but for another person ("quiere" for "quiero", or without the no)? Then says which beginning it was.
+function whoElse(w, tries) {
+  const plain = t => plainWords(t).map(phones).join(' '), said = tries.map(plain);
+  if (said.includes(plain(w.es))) return null;
+  return w.v.say.find((_, b) => b !== w.b && plain(sentence(w.v, b, w.e)[0]) === said[0]) || null;
+}
+
+function verbs() {
+  const nx = nextVerb();
+  show(`<div class="head"><div>${ico('back', 'back', 'Back to town')}<h1>Your own sentences</h1><p>12 verbs, 672 sentences</p></div>${folk('Rosa').replace('class="folk"', 'width="96"')}</div>
+  <div class="body">${nx ? `<button class="go" id="next">${did(nx[0]) || nx[0] !== VERBS[0] ? 'Next' : 'Start'}: ${nx[0].name}, ${PARTS[nx[1]].name.toLowerCase()}</button>` : ''}
+  <div class="list">${VERBS.map(v => `<button data-v="${v.id}"><b><span lang="es">${v.name}</span><small>${v.en}</small></b>${did(v) === 3 ? '<span class="done">Done</span>' : did(v) ? `<span class="sub">${did(v)} of 3</span>` : ''}</button>`).join('')}</div></div>`);
+  $('#back').onclick = home; $('#next')?.addEventListener('click', () => startVerb(...nx));
+  $$('[data-v]').forEach(b => b.onclick = () => verb(VERBS.find(v => v.id === b.dataset.v)));
+}
+function verb(v) {
+  loadSound('f_' + v.id);
+  const row = (x, k) => `<button data-b="${k}"><b lang="es">${x[0]}<small lang="en">${x[1]}</small></b></button>`;
+  show(`<div class="head"><div>${ico('back', 'back', 'All verbs')}<h1 lang="es">${v.name}</h1><p>${v.en}</p></div>${folk(v.who).replace('class="folk"', 'width="96"')}</div>
+  <div class="body"><div class="list">${PARTS.map((p, n) => `<button data-s="${n}"><b>${p.name}</b>${S.done[`f_${v.id}${n}`] ? '<span class="done">Done</span>' : n === did(v) ? '<span class="sub">Next</span>' : ''}</button>`).join('')}</div>
+  <h2>Who</h2><div class="list">${v.say.map((x, i) => row([x[0] + '…', x[1] + '…'], 'b' + i)).join('')}</div><h2>What</h2><div class="list">${v.end.map((x, i) => row(x, 'e' + i)).join('')}</div></div>`);
+  $('#back').onclick = verbs;
+  $$('[data-s]').forEach(b => b.onclick = () => startVerb(v, +b.dataset.s));
+  $$('[data-b]').forEach(b => b.onclick = () => { const i = +b.dataset.b[1]; say(b.dataset.b[0] === 'b' ? sen(v, i, 0) : sen(v, 0, i)); });
+}
+function startVerb(v, n) {
+  const P = PARTS[n], q = [], ws = []; loadSound('f_' + v.id);
+  if (n === 2) q.push(...Array(4).fill(['make', v]));
+  else {
+    const b = shuffle(P.b), e = shuffle(P.e), pair = (i, turn) => sen(v, b[i % b.length], e[(i + turn) % 4]);
+    ws.push(...BITS.filter(x => x.v === v && P[x.t].includes(x.i)));
+    if (!n) q.push(['tip', v]);
+    // Meet who, then what, then put them together: every piece is heard, built and some are said.
+    q.push(...P.b.map((x, i) => ['piece', { ...sen(v, x, P.e[i]), t: 'b' }]), ...[0, 1].map(i => ['catch', pair(i, 0)]), ...P.e.map(x => ['piece', { ...sen(v, P.b[0], x), t: 'e' }]), ...[2, 3].map(i => ['catch', pair(i, 0)]),
+      ...[0, 1, 2, 3].map(i => ['order', pair(i, 1)]), ...(n ? [['order', sen(v, any([0, 1, 2]), any(P.e))]] : []), ...[0, 1, 2].map(i => ['aloud', pair(i, 2)]));
+  }
+  run = { q, i: 0, miss: new Set(), ws, made: [], quit: () => verb(v), end: () => { S.done[`f_${v.id}${n}`] = 1; save(); finishVerb(v, n); } };
+  step();
+}
+function finishVerb(v, n) {
+  const nx = nextVerb(), left = nx && nx[0] === v;
+  show(`<div class="fin"><h1>¡Muy bien!</h1><p>${n === 2 ? 'You said what you wanted to say' : `${run.ws.length} new pieces, ${PARTS[n].b.length * 4} new sentences`}</p>${folk(v.who).replace('class="folk"', '')}</div>
+  <div class="body">${n === 2 ? `<div class="list" lang="es">${run.made.map((s, i) => `<button data-m="${i}"><b>${s.es}<small lang="en">${s.en}</small></b></button>`).join('')}</div>` : '<p>These pieces come back tomorrow.</p>'}
+  ${nx ? `<button class="go" id="next">Next: ${left ? '' : nx[0].name + ', '}${left ? PARTS[nx[1]].name : PARTS[nx[1]].name.toLowerCase()}</button>` : '<p>That was the last verb.</p>'}<button class="go b" id="home">Back to town</button></div>`);
+  $$('[data-m]').forEach(b => b.onclick = () => say(run.made[b.dataset.m]));
+  $('#next')?.addEventListener('click', () => startVerb(...nx)); $('#home').onclick = home;
+}
+Object.assign(STEP, {
+  piece(s) { // one new piece, shown in colour inside a sentence
+    const b = s.v.say[s.b], e = s.v.end[s.e], q = s.es.endsWith('?') ? '?' : '.', c = (x, on) => on ? `<span class="how" style="font-size:inherit">${x}</span>` : x;
+    frame(`<div class="top">${folk(s.v.who).replace('class="folk"', 'class="pic xl"')}<div class="big" lang="es">${c(b[0], s.t === 'b')} ${c(e[0], s.t === 'e')}${q}</div><p class="how">${like(s)}</p><p>${c(b[1], s.t === 'b')} ${c(e[1], s.t === 'e')}${q}</p>${spk}</div><p class="note">Say it out loud</p>`);
+    wireSound(s); say(s); nextBtn();
+  },
+  catch(s) { // hear a sentence, choose its meaning
+    const b = shuffle(met(s.v, 'b').filter(x => x !== s.b)), e = shuffle(met(s.v, 'e').filter(x => x !== s.e));
+    const list = shuffle([s, sen(s.v, b[0], s.e), sen(s.v, s.b, e[0]), sen(s.v, b[1], e[1])]);
+    frame(`<div class="top">${spk}</div><div class="opts">${list.map(x => `<button>${x.en}</button>`).join('')}</div><p class="note" id="note" aria-live="polite">What did you hear?</p>`);
+    wireSound(s); say(s); choices(s, list, `${s.es} = ${s.en}`, s.es);
+  },
+  order(s) { // one tile for who, one for what
+    const rows = [['b', s.b, s.v.say], ['e', s.e, s.v.end]].map(([t, i, from]) => ({ i, from, list: shuffle([i, ...shuffle(met(s.v, t).filter(x => x !== i)).slice(0, 3)]) })), put = [null, null];
+    frame(`<div class="top"><div class="big">${s.en}</div><div class="slot" id="slot" lang="es"></div></div>${rows.map((r, j) => `<div class="tiles" data-r="${j}" lang="es">${r.list.map(i => `<button class="tile" data-i="${i}">${r.from[i][0]}</button>`).join('')}</div>`).join('')}<p class="note" id="note" aria-live="polite">One from each group</p><button class="go" id="chk" disabled>Check</button>`);
+    $$('.tiles .tile').forEach(b => b.onclick = () => {
+      const j = +b.parentNode.dataset.r; put[j] = +b.dataset.i;
+      $$('.tile', b.parentNode).forEach(x => x.setAttribute('aria-pressed', x === b));
+      $('#slot').innerHTML = put.map((i, k) => i === null ? '' : `<span class="big">${rows[k].from[i][0]}</span>`).join(' '); $('#chk').disabled = put.includes(null);
+    });
+    $('#chk').onclick = () => {
+      const wrong = s.ks.filter((_, j) => put[j] !== rows[j].i), ok = !wrong.length;
+      blip(ok); $('#slot').classList.add(ok ? 'ok' : 'no'); $$('.tile').forEach(b => b.disabled = true); $('#chk').remove(); $('#note').textContent = s.es;
+      if (ok) later(wait(250).then(() => say(s)), 350); else { $('#slot').classList.add('shake'); missed(s, wrong); say(s); nextBtn(); }
+    };
+  },
+  make(v) { // the player decides what to say, in English, then says it in Spanish
+    const put = [null, null], used = new Set(run.made.map(s => s.es));
+    frame(`<div class="top"><p>What do you want to say?</p><div class="big" id="en">…</div></div>${[v.say, v.end].map((r, j) => `<div class="tiles" data-r="${j}">${r.map((x, i) => `<button class="tile" data-i="${i}">${x[1]}</button>`).join('')}</div>`).join('')}<p class="note" id="note" aria-live="polite">Sentence ${run.made.length + 1} of 4</p><button class="go" id="chk" disabled>${micOff ? 'Now in Spanish' : 'Say it in Spanish'}</button>`);
+    $$('.tile').forEach(b => b.onclick = () => {
+      const j = +b.parentNode.dataset.r; put[j] = +b.dataset.i;
+      $$('.tile', b.parentNode).forEach(x => x.setAttribute('aria-pressed', x === b));
+      const full = !put.includes(null), s = full && sen(v, ...put), old = full && used.has(s.es);
+      $('#en').textContent = full ? s.en : j ? '… ' + v.end[put[1]][1] : v.say[put[0]][1] + ' …';
+      $('#note').textContent = old ? 'You said that one. Change a piece.' : `Sentence ${run.made.length + 1} of 4`; $('#chk').disabled = !full || old;
+    });
+    $('#chk').onclick = () => { const s = sen(v, ...put); run.made.push(s); run.ws.push(...BITS.filter(x => s.ks.includes(x.k) && !run.ws.includes(x))); run.q.splice(run.i + 1, 0, ['aloud', s]); forward(); };
+  }
+});
 
 /* ---------- conversations: speak your side, or tap it ---------- */
 // The place talk has one fitting answer per turn; memory hides the Spanish.

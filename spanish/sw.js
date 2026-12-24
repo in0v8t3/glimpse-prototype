@@ -1,6 +1,6 @@
 // Network first, and always checked with the server, so an update never mixes old and new files. The saved copy is only for when there is no signal.
 const CACHE = 'spanish-town';
-const FILES = ['./', 'words.js', 'sound.js', 'voice.js', 'pics.js', 'voice.mp3', 'voice-es.js', 'voice-es.mp3', 'daily.js', 'daily-voice.js', 'daily-voice.mp3'];
+const FILES = ['./', 'words.js', 'sound.js', 'voice.js', 'pics.js', 'voice.mp3', 'voice-es.js', 'voice-es.mp3', 'daily.js', 'daily-voice.js', 'daily-voice.mp3', 'verbs.js', 'frases-voice.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'no-cache' }))))); self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 const keep = async (req, res) => { const c = await caches.open(CACHE); await c.delete(req, { ignoreSearch: true }); await c.put(req, res); };

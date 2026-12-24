@@ -18,7 +18,7 @@ The puzzles in `chess/tactics.csv`, and those in the tactics lessons, come from 
 
 ## Spanish town
 
-`spanish/` teaches everyday Spanish from zero: pictures, recorded words, sentence building, conversations you can speak or tap, and a new small talk each day. It uses Spain's Spanish, with a switch to Latin American.
+`spanish/` teaches everyday Spanish from zero: pictures, recorded words, 12 everyday verbs to build your own sentences with, conversations you can speak or tap, and a new small talk each day. It uses Spain's Spanish, with a switch to Latin American.
 
 Play it at https://in0v8t3.github.io/glimpse-prototype/spanish/
 

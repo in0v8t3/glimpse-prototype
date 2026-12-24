@@ -48,4 +48,7 @@ const DAILY = [
 const HELLO = [['Bien, ¿y tú?','Good, and you?','Muy bien, gracias.','Very well, thank you.'],['Muy bien, gracias.','Very well, thank you.','Me alegro.','I’m glad.'],['Regular.','So-so.','Vaya, lo siento.','Oh, I’m sorry.']];
 const GREET = [['¡Buenos días! ¿Qué tal?','Good morning! How’s it going?'],['¡Buenas tardes! ¿Qué tal?','Good afternoon! How’s it going?'],['¡Buenas noches! ¿Qué tal?','Good evening! How’s it going?']];
 const BYE = ['Bueno, me voy. ¡Hasta luego!','Well, I’m off. See you later!',[['¡Hasta luego!','See you later!'],['¡Hasta mañana!','See you tomorrow!'],['Adiós, gracias.','Goodbye, thank you.']]];
-if (typeof module !== 'undefined') module.exports = { DAILY, HELLO, GREET, BYE };
+// Asking for more after the goodbye: they stay, or, when they have no questions left, the next neighbour arrives.
+const MORE = ['¿Hablamos un poco más?', 'Shall we talk a little more?'], STAY = ['¡Claro que sí!', 'Of course!'];
+const comes = n => [`Yo me voy, pero mira, ahí viene ${n}.`, `I have to go, but look, here comes ${n}.`];
+if (typeof module !== 'undefined') module.exports = { DAILY, HELLO, GREET, BYE, MORE, STAY, comes };

@@ -27,7 +27,7 @@ function soundsLike(text, spain) {
 }
 
 /* ---------- grading what was heard ---------- */
-const DIGITS = { 1: 'uno', 2: 'dos', 3: 'tres', 4: 'cuatro', 5: 'cinco', 6: 'seis', 7: 'siete', 8: 'ocho', 9: 'nueve', 10: 'diez', 20: 'veinte' };
+const DIGITS = { 1: 'uno', 2: 'dos', 3: 'tres', 4: 'cuatro', 5: 'cinco', 6: 'seis', 7: 'siete', 8: 'ocho', 9: 'nueve', 10: 'diez', 20: 'veinte', 11: 'once', 12: 'doce', 13: 'trece', 14: 'catorce', 15: 'quince', 16: 'dieciséis', 30: 'treinta', 40: 'cuarenta', 50: 'cincuenta', 60: 'sesenta', 70: 'setenta', 80: 'ochenta', 90: 'noventa', 100: 'cien', 1000: 'mil' };
 const plainWords = t => t.toLowerCase().replace(/ee\.? ?uu\.?/g, 'estados unidos').replace(/\d+/g, d => DIGITS[d] || d).replace(/[^a-záéíóúüñ\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
 const phones = w => letters(w).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/x/g, 'ks');
 // Lines up the sounds of the target with the sounds heard and says how much of each target word came through, 0 to 1.

@@ -119,14 +119,16 @@ addEventListener('error', () => {
 }, true);
 </script>
 <script src="words.js?v=c2e26a91"></script>
-<script src="sound.js?v=97af4958"></script>
+<script src="sound.js?v=e8780797"></script>
 <script src="voice.js?v=bf5f00f7"></script>
 <script src="voice-es.js?v=b51f300c"></script>
-<script src="daily-voice.js?v=8ceb38da"></script>
-<script src="daily.js?v=e356aa39"></script>
+<script src="daily-voice.js?v=fc67a33b"></script>
+<script src="daily.js?v=ccd86f23"></script>
+<script src="topics.js?v=db5b63e7"></script>
+<script src="temas-voice.js?v=4e511a5f"></script>
 <script src="verbs.js?v=23133874"></script>
 <script src="frases-voice.js?v=d94df755"></script>
-<script src="pics.js?v=6107c819"></script>
+<script src="pics.js?v=b41bea2a"></script>
 <script>
 {
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)], app = $('#app');
@@ -135,6 +137,7 @@ const day = (add = 0) => { const d = new Date(); d.setDate(d.getDate() + add); r
 
 /* ---------- words and saved progress ---------- */
 let WORDS, byKey;
+const TOPIC_WORDS = TOPICS.flatMap(t => t.words.flatMap((l, n) => l.map(w => ({ ...w, k: t.id + '.' + w.id, p: t, n, tape: t.id }))));
 const LATIN = JSON.parse(JSON.stringify(PLACES));
 const listWords = () => PLACES.flatMap(p => p.words.flatMap((l, n) => l.map(([id, es, en, pc, note]) => ({ k: p.id + '.' + id, es, en, pc, note, p, n }))));
 const KEY = 'spanish-town-v1', GAP = [1, 1, 2, 4, 8, 16, 32]; // days until a word comes back, by how well it is known
@@ -156,7 +159,7 @@ const spain = () => S.acc !== 'la'; // Spain's Spanish unless the player picked 
 function useAccent() {
   const fix = x => typeof x === 'string' ? spain() ? inSpain(x) : x : Array.isArray(x) ? x.map(fix) : x;
   PLACES.forEach((p, i) => { p.words = LATIN[i].words.map(l => l.map(w => { const n = fix(w); if (w[0] === 'jugo' && spain()) n[4] = 'In Latin America, say un jugo.'; n[0] = w[0]; n[3] = w[3]; return n; })); p.talk = fix(LATIN[i].talk); });
-  WORDS = listWords(); byKey = Object.fromEntries(WORDS.map(w => [w.k, w]));
+  WORDS = [...listWords(), ...TOPIC_WORDS]; byKey = Object.fromEntries(WORDS.map(w => [w.k, w]));
 }
 // Sentence pieces: beginnings (b) and endings (e) of each verb. They come back for review like words, always inside a whole sentence.
 const BITS = VERBS.flatMap(v => [...v.say.map((x, i) => ({ v, t: 'b', i })), ...v.end.map((x, i) => ({ v, t: 'e', i }))].map(x => ({ ...x, k: `f_${v.id}.${x.t}${x.i}` })));
@@ -175,8 +178,9 @@ const mark = () => { if (!S.days.includes(day())) S.days.push(day()); save(); };
 /* ---------- sound: one recording, cut into clips ---------- */
 // Clips play through one audio context that stays awake during the game, because phones drop the first instant of a sound after silence.
 let ac, soundOff = false, playing = null, awake = false;
-const TAPES = { la: { file: 'voice.mp3?v=620ba870', map: VOICE }, es: { file: 'voice-es.mp3?v=dc2291a0', map: VOICE_ES }, daily: { file: 'daily-voice.mp3?v=50911e62', map: VOICE_DAILY } };
-for (const [k, t] of Object.entries(VOICE_FRASES)) TAPES['f_' + k] = t; // one recording per verb, loaded when needed
+const TAPES = { la: { file: 'voice.mp3?v=620ba870', map: VOICE }, es: { file: 'voice-es.mp3?v=dc2291a0', map: VOICE_ES }, daily: { file: 'daily-voice.mp3?v=74a668ab', map: VOICE_DAILY } };
+for (const [k, t] of Object.entries(VOICE_FRASES)) TAPES['f_' + k] = t; // one recording per verb and per topic, loaded when needed
+Object.assign(TAPES, VOICE_TEMAS);
 const accent = () => spain() ? 'es' : 'la';
 // Loads a recording once; asks again only if it failed.
 function loadSound(name) {
@@ -228,8 +232,8 @@ function speak(voice, text, set = accent(), slower) {
     })();
   });
 }
-const say = (w, slow) => w.v ? speak('', w.es, 'f_' + w.v.id, slow) : speak(slow ? 's' : 'w', w.es);
-const like = w => soundsLike(w.es, !!w.v || spain()); // the sentences are always in Spain's Spanish
+const say = (w, slow) => w.tape ? speak('', w.es, w.tape, slow) : speak(slow ? 's' : 'w', w.es);
+const like = w => soundsLike(w.es, !!w.tape || spain()); // the sentences and topics are always in Spain's Spanish
 document.addEventListener('visibilitychange', () => { if (ac) document.hidden ? ac.suspend() : ac.resume(); });
 function blip(ok) { // small right or wrong sound
   try { const t = ac.currentTime; for (const [f, s] of ok ? [[660, 0], [990, .09]] : [[220, 0]]) { const o = ac.createOscillator(), g = ac.createGain(); o.type = ok ? 'sine' : 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(.12, t + s); g.gain.exponentialRampToValueAtTime(.001, t + s + .22); o.connect(g).connect(ac.destination); o.start(t + s); o.stop(t + s + .24); } } catch (e) {}
@@ -313,12 +317,12 @@ function home() {
   ${nx ? `<button class="go ${d.length ? 'b' : ''}" id="next">${known ? 'Next' : 'Start'}: ${nx[0].name}, ${stageName(...nx).replace(/^[WT]/, c => c.toLowerCase())}</button>` : '<h2>Every window is lit. ¡Muy bien!</h2>'}
   ${WEB ? '' : `<a class="go b" href="${HOME + carry()}" target="_blank" rel="noopener">Speak out loud: open in Chrome</a>`}
   ${Object.keys(S.done).length ? `<button class="go b" id="day">${S.talks?.[day()] ? 'Talk with someone else' : `Today’s talk: ${todays().who}`}</button>` : ''}
-  <button class="go b" id="verbs">Build your own sentences</button>
+  <div class="row"><button class="go b" id="verbs">Build your own sentences</button><button class="go b" id="topics">Everyday words</button></div>
   <p class="sub">${known ? `${known} of ${WORDS.length + BITS.length} words and phrases met. ${S.days.length} ${S.days.length === 1 ? 'day' : 'days'} of practice.${S.said?.length ? ` Your last ${Math.min(S.said.length, 20)} spoken answers: ${Math.round(S.said.slice(-20).reduce((a, b) => a + b, 0) / Math.min(S.said.length, 20))}% clear.` : ''}` : 'Finish a lesson to light a window. Turn your sound on.'}</p>
   <div class="seg" role="group" aria-label="Which Spanish"><button data-a="es" aria-pressed="${spain()}">Spain</button><button data-a="la" aria-pressed="${!spain()}">Latin America</button></div></div>`);
   $$('[data-a]').forEach(b => b.onclick = () => { S.acc = b.dataset.a; save(); useAccent(); loadSound(accent()); const y = scrollY; home(); scrollTo(0, y); });
-  $('#day')?.addEventListener('click', daily);
-  $('#verbs').onclick = verbs;
+  $('#day')?.addEventListener('click', () => daily());
+  $('#verbs').onclick = verbs; $('#topics').onclick = topics;
   $$('[data-p]').forEach(b => b.onclick = () => place(PLACES.find(p => p.id === b.dataset.p)));
   $('#next')?.addEventListener('click', () => start(...nx));
   $('#rev')?.addEventListener('click', review);
@@ -341,12 +345,17 @@ const clean = t => t.toLowerCase().replace(/[¿?¡!.,…]/g, '').trim();
 const parts = w => w.es.replace(/[¿?¡!.,…]/g, '').trim().split(/\s+/);
 const ask = w => parts(w).length > 2 ? 'build' : 'pick';
 let run = null;
+// Meet and hear three words at a time, then recall them all and say three.
+function drill(ws) {
+  const q = [];
+  for (let i = 0; i < ws.length; i += 3) { const c = ws.slice(i, i + 3); q.push(...c.map(w => ['meet', w]), ...shuffle(c).map(w => ['hear', w])); }
+  return [...q, ...shuffle(ws).map(w => [ask(w), w]), ...shuffle(ws).slice(0, 3).map(w => ['aloud', w])];
+}
 function start(p, s) {
   if (/[TM]$/.test(s)) return talk(p, s);
   const n = +s.slice(p.id.length), ws = WORDS.filter(w => w.p === p && w.n === n), q = [];
   if ((TIP_AT[p.id] || 0) === n) q.push(['tip', p]);
-  for (let i = 0; i < ws.length; i += 3) { const c = ws.slice(i, i + 3); q.push(...c.map(w => ['meet', w]), ...shuffle(c).map(w => ['hear', w])); }
-  q.push(...shuffle(ws).map(w => [ask(w), w]), ...shuffle(ws).slice(0, 3).map(w => ['aloud', w]));
+  q.push(...drill(ws));
   run = { q, i: 0, total: q.length, miss: new Set(), ws, end: () => { S.done[s] = 1; finish(p, `${ws.length} new words`); }, quit: () => place(p) };
   step();
 }
@@ -387,9 +396,9 @@ const STEP = {
     nextBtn();
   },
   meet(w) {
-    frame(`<div class="top">${w.pc ? pic(w.pc, 'xl') : folk(w.p.who).replace('class="folk"', 'class="pic xl"')}<div class="big" lang="es">${w.es}</div><p class="how">${soundsLike(w.es, spain())}</p><p>${w.en}</p>${w.note ? `<p class="sub">${w.note}</p>` : ''}${spk}</div><p class="note">Say it out loud</p>`);
+    frame(`<div class="top">${w.pc ? pic(w.pc, 'xl') : folk(w.p.who).replace('class="folk"', 'class="pic xl"')}<div class="big" lang="es">${w.es}</div><p class="how">${like(w)}</p><p>${w.en}</p>${w.note ? `<p class="sub">${w.note}</p>` : ''}${spk}</div><p class="note">Say it out loud</p>`);
     wireSound(w); say(w);
-    if (!micOff) { $('.note').id = 'note'; $('.play').insertAdjacentHTML('beforeend', micBtn('Try saying it', true)); $('#mic').onclick = async () => { const t = await attempt($('#note')); if (!t) return; const g = gradeSpeech(w.es, t); spoken(g); blip(passed(g)); $('#note').textContent = `${verdict(g)} ${Math.round(g.score * 100)}%${g.score >= .84 ? '' : `. I heard: ${t[0]}`}`; }; }
+    if (!micOff) { $('.note').id = 'note'; $('.play').insertAdjacentHTML('beforeend', micBtn('Try saying it', true)); $('#mic').onclick = async () => { const t = await attempt($('#note'), w.tape ? 'es-ES' : undefined); if (!t) return; const g = gradeSpeech(w.es, t); spoken(g); blip(passed(g)); $('#note').textContent = `${verdict(g)} ${Math.round(g.score * 100)}%${g.score >= .84 ? '' : `. I heard: ${t[0]}`}`; }; }
     nextBtn();
   },
   hear(w) {
@@ -431,7 +440,7 @@ const STEP = {
     };
     $('#chk').onclick = self;
     if ($('#mic')) $('#mic').onclick = async () => {
-      const t = await attempt($('#note'), w.v ? 'es-ES' : undefined); if (!t) { if (micOff && $('#chk')) { $('#chk').textContent = 'Check'; $('#chk').className = 'go'; } else if (micOff && $('#skip')) self(); return; }
+      const t = await attempt($('#note'), w.tape ? 'es-ES' : undefined); if (!t) { if (micOff && $('#chk')) { $('#chk').textContent = 'Check'; $('#chk').className = 'go'; } else if (micOff && $('#skip')) self(); return; }
       const g = gradeSpeech(w.es, t), swap = w.v && whoElse(w, t), good = passed(g) && !swap; tried++; best ||= good; spoken(g); blip(good);
       $('.top').innerHTML = `<p>${w.en}</p>${gradeHTML(g)}`; wireSound(w); $('#note').textContent = swap ? `I heard: ${swap[0]} (${swap[1]})` : g.score >= .84 ? '' : `I heard: ${t[0]}`;
       if (swap) $('.grade b').textContent = 'Good Spanish, different meaning';
@@ -444,11 +453,44 @@ const STEP = {
 // A word that did not come through comes back once in this lesson, not forever: recognisers struggle with very short words.
 function missOnce(w) { if ((w.ks || [w.k]).some(k => run.miss.has(k))) return; missed(w); }
 
+/* ---------- everyday words by topic ---------- */
+const doneIn = t => t.words.filter((_, n) => S.done[t.id + n]).length;
+const nextTopic = () => { for (const t of TOPICS) for (let n = 0; n < 3; n++) if (!S.done[t.id + n]) return [t, n]; return null; };
+const topicBtn = nx => nx ? `<button class="go" id="next">Next: <span><span lang="es">${nx[0].name}</span>, words ${nx[1] + 1}</span></button>` : '';
+function topics() {
+  const nx = nextTopic();
+  show(`<div class="head"><div>${ico('back', 'back', 'Back to town')}<h1>Everyday words</h1><p>${TOPICS.length} topics, ${TOPIC_WORDS.length} words</p></div>${folk('Carmen').replace('class="folk"', 'width="96"')}</div>
+  <div class="body">${topicBtn(nx)}
+  <div class="list">${TOPICS.map(t => `<button data-t="${t.id}"><b><span lang="es">${t.name}</span><small>${t.en}</small></b>${doneIn(t) === 3 ? '<span class="done">Done</span>' : doneIn(t) ? `<span class="sub">${doneIn(t)} of 3</span>` : ''}</button>`).join('')}</div></div>`);
+  $('#back').onclick = home; $('#next')?.addEventListener('click', () => startTopic(...nx));
+  $$('[data-t]').forEach(b => b.onclick = () => topic(TOPICS.find(t => t.id === b.dataset.t)));
+}
+function topic(t) {
+  loadSound(t.id);
+  show(`<div class="head"><div>${ico('back', 'back', 'All topics')}<h1 lang="es">${t.name}</h1><p>${t.en}</p></div>${folk(t.who).replace('class="folk"', 'width="96"')}</div>
+  <div class="body"><div class="list">${t.words.map((_, n) => `<button data-s="${n}"><b>Words ${n + 1}</b>${S.done[t.id + n] ? '<span class="done">Done</span>' : ''}</button>`).join('')}</div>
+  <h2>Tap to hear</h2><div class="list">${WORDS.filter(w => w.p === t).map(w => `<button data-w="${w.k}"><b lang="es">${w.es}<small lang="en">${w.en}</small><small class="how">${like(w)}</small></b>${w.pc ? pic(w.pc) : ''}</button>`).join('')}</div></div>`);
+  $('#back').onclick = topics;
+  $$('[data-s]').forEach(b => b.onclick = () => startTopic(t, +b.dataset.s));
+  $$('[data-w]').forEach(b => b.onclick = () => say(byKey[b.dataset.w]));
+}
+function startTopic(t, n) {
+  const ws = WORDS.filter(w => w.p === t && w.n === n); loadSound(t.id);
+  run = { q: [...(t.tip && !n ? [['tip', t]] : []), ...drill(ws)], i: 0, miss: new Set(), ws, quit: () => topic(t), end: () => { S.done[t.id + n] = 1; save(); finishTopic(t); } };
+  step();
+}
+function finishTopic(t) {
+  const nx = nextTopic();
+  show(`<div class="fin"><h1>¡Muy bien!</h1><p>6 new words</p>${folk(t.who).replace('class="folk"', '')}</div>
+  <div class="body"><p>${doneIn(t) === 3 ? `You finished ${t.en.toLowerCase()}.` : ''} These words come back tomorrow.</p>${topicBtn(nx)}<button class="go b" id="home">Back to town</button></div>`);
+  $('#next')?.addEventListener('click', () => startTopic(...nx)); $('#home').onclick = home;
+}
+
 /* ---------- your own sentences: a beginning and an ending of a verb ---------- */
 const PARTS = [{ name: 'Me and you', b: [0, 1, 2], e: [0, 1, 2, 3] }, { name: 'Everyone else', b: [3, 4, 5, 6], e: [4, 5, 6, 7] }, { name: 'Say what you want' }];
 const did = v => PARTS.filter((_, n) => S.done[`f_${v.id}${n}`]).length;
 const nextVerb = () => { for (const v of VERBS) for (let n = 0; n < 3; n++) if (!S.done[`f_${v.id}${n}`]) return [v, n]; return null; };
-const sen = (v, b, e) => { const [es, en] = sentence(v, b, e); return { v, b, e, es, en, ks: [`f_${v.id}.b${b}`, `f_${v.id}.e${e}`] }; };
+const sen = (v, b, e) => { const [es, en] = sentence(v, b, e); return { v, b, e, es, en, tape: 'f_' + v.id, ks: [`f_${v.id}.b${b}`, `f_${v.id}.e${e}`] }; };
 const any = a => a[Math.random() * a.length | 0];
 // The pieces met so far, in this lesson or before; all of them if that is too few to choose from.
 const met = (v, t) => { const all = BITS.filter(x => x.v === v && x.t === t), m = all.filter(x => S.w[x.k] || run?.ws.includes(x)); return (m.length > 2 ? m : all).map(x => x.i); };
@@ -546,6 +588,7 @@ function talk(p, s) {
   const v = ({ Rosa: 'f', Lucía: 'f', Carmen: 'f' })[p.who] || 'm';
   converse({ who: p.who, v, mine: 'y', slow: 'ys', set: accent(), sorry: '¿Perdón? ¿Cómo dice?', memory: s.endsWith('M'), quit: () => place(p),
     turns: p.talk.map(([es, en, right, ...wrong]) => ({ es, en, opts: [{ es: right[0], en: right[1], ok: true }, ...wrong.map(x => ({ es: x }))] })),
+    on: sc => { S.done[s] = 1; mark(); daily(p.who); },
     end: sc => { S.done[s] = 1; mark(); finish(p, spokeLine(sc, p.talk.length) || `You talked with ${p.who}`); } });
 }
 const spokeLine = (sc, n) => sc.length ? `You spoke ${sc.length} of ${n} answers, ${Math.round(sc.reduce((a, b) => a + b, 0) / sc.length * 100)}% clear` : '';
@@ -553,23 +596,33 @@ const spokeLine = (sc, n) => sc.length ? `You spoke ${sc.length} of ${n} answers
 // Today's talk: a different person each day, four of their six questions, and every answer is a good one.
 const dayNo = () => { const d = new Date(); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); };
 const todays = () => DAILY[(dayNo() + (S.talks?.[day()] || 0)) % DAILY.length];
-function daily() {
+function daily(who) {
   if (!S.tu) { // the lessons use usted; friends in Spain say tú
     S.tu = 1; save();
-    show(`<div class="bar">${ico('x', 'quit', 'Stop')}</div><div class="play"><div class="top">${folk(todays().who).replace('class="folk"', 'class="pic xl"')}<div class="big" lang="es">¿Y tú?</div><p>In the lessons you say usted, which is polite with strangers. In these talks people know you, so they say tú, as most people do in Spain.</p></div><button class="go" id="fwd">Start talking</button></div>`);
-    $('#quit').onclick = home; $('#fwd').onclick = daily; return;
+    show(`<div class="bar">${ico('x', 'quit', 'Stop')}</div><div class="play"><div class="top">${folk(who || todays().who).replace('class="folk"', 'class="pic xl"')}<div class="big" lang="es">¿Y tú?</div><p>In the lessons you say usted, which is polite with strangers. In these talks people know you, so they say tú, as most people do in Spain.</p></div><button class="go" id="fwd">Start talking</button></div>`);
+    $('#quit').onclick = home; $('#fwd').onclick = () => daily(who); return;
   }
-  const d = todays(), h = new Date().getHours(), from = Math.floor(dayNo() / DAILY.length) * 4 + (S.talks?.[day()] || 0);
+  if (who) return chatWith(DAILY.find(d => d.who === who), dayNo());
+  chatWith(todays(), Math.floor(dayNo() / DAILY.length) * 4 + (S.talks?.[day()] || 0), () => { S.talks = { [day()]: (S.talks?.[day()] || 0) + 1 }; });
+}
+// Four questions, a goodbye, and then as much more as the player wants: their other two questions, the next neighbour, and so on round the town.
+function chatWith(first, from, done) {
+  const h = new Date().getHours(), g = GREET[h < 12 ? 0 : h < 20 ? 1 : 2];
   const opt = ([es, en, back, backEn]) => ({ es, en, ok: true, back, backEn });
-  const ask = [0, 1, 2, 3].map(i => (from + i) % d.q.length).sort((a, b) => a - b).map(i => d.q[i]);
-  const g = GREET[h < 12 ? 0 : h < 20 ? 1 : 2];
-  const turns = [[...g, HELLO], ...ask, BYE].map(([es, en, a]) => ({ es, en, opts: a.map(opt) }));
-  converse({ who: d.who, v: d.who, mine: 'y', set: 'daily', sorry: '¿Perdón? ¿Cómo dices?', quit: home, turns, lang: 'es-ES',
-    end: sc => { S.talks = { [day()]: (S.talks?.[day()] || 0) + 1 }; mark(); finish(null, spokeLine(sc, turns.length) || `You talked with ${d.who}`, d.who); } });
+  const line = (who, [es, en, a]) => ({ who, es, en, opts: a.map(opt) });
+  const ask = (d, start, k, n) => Array.from({ length: n }, (_, i) => (start + k + i) % d.q.length).sort((a, b) => a - b).map(i => line(d.who, d.q[i]));
+  const bye = (d, more, back) => { const t = line(d.who, BYE); t.opts = [...shuffle(t.opts).slice(0, 2), { ...opt([...MORE, ...back]), more }]; return t; };
+  const visit = (d, start) => {
+    const to = DAILY[(DAILY.indexOf(d) + 1) % DAILY.length];
+    return [line(d.who, [...g, HELLO]), ...ask(d, start, 0, 4), bye(d, () => [...ask(d, start, 4, 2), bye(d, () => visit(to, start + (to === first)), comes(to.who))], STAY)];
+  };
+  const c = { who: first.who, v: first.who, mine: 'y', set: 'daily', sorry: '¿Perdón? ¿Cómo dices?', quit: home, turns: visit(first, from), lang: 'es-ES',
+    end: sc => { done?.(); mark(); finish(null, spokeLine(sc, c.turns.length) || `You talked with ${c.who}`, c.who); } };
+  converse(c);
 }
 
 function converse(c) {
-  const scores = [], n = c.turns.length; let i = 0;
+  const scores = []; let i = 0;
   show(`<div class="bar">${ico('x', 'quit', 'Stop')}<div class="prog"><i style="width:0"></i></div></div><div class="play"><div class="chat" id="chat" aria-live="polite"></div><div id="g" style="width:100%"></div><p class="note" id="note" aria-live="polite"></p><div id="m" style="width:100%"></div><div class="opts" id="o"></div></div>`);
   $('#quit').onclick = c.quit;
   const at = screen, chat = $('#chat'), note = $('#note'), voice = (v, t) => speak(v, t, c.set);
@@ -580,8 +633,12 @@ function converse(c) {
     chat.append(d); while (chat.children.length > 3) chat.firstChild.remove();
   };
   const turn = () => {
-    $('.prog i').style.width = i / n * 100 + '%'; $('#g').innerHTML = $('#m').innerHTML = '';
-    if (i === n) { $('#o').innerHTML = '<button class="go" id="fwd">Finish</button>'; note.textContent = ''; $('#fwd').onclick = () => c.end(scores); return; }
+    $('.prog i').style.width = i / c.turns.length * 100 + '%'; $('#g').innerHTML = $('#m').innerHTML = '';
+    if (i === c.turns.length) {
+      $('#o').innerHTML = `${c.on ? `<button class="go b" id="on">Keep talking with ${c.who}</button>` : ''}<button class="go" id="fwd">Finish</button>`; note.textContent = '';
+      $('#fwd').onclick = () => c.end(scores); if (c.on) $('#on').onclick = () => c.on(scores); return;
+    }
+    if (c.turns[i].who) c.who = c.v = c.turns[i].who;
     const t = c.turns[i], list = c.memory ? t.opts.filter(o => o.ok) : shuffle(t.opts), free = t.opts.every(o => o.ok) && !c.memory; let tries = 0, best = null;
     bubble(t.es, t.en, c.v);
     const ready = () => {
@@ -598,6 +655,7 @@ function converse(c) {
       if (best) scores.push(best.score); else await voice(c.mine, o.es);
       if (at !== screen) return;
       if (o.back) { await wait(300); if (at !== screen) return; bubble(o.back, o.backEn, c.v); await voice(c.v, o.back); }
+      if (o.more) c.turns.push(...o.more());
       i++; await wait(500); if (at === screen) turn();
     };
     const choose = j => { stopMic(); if (!list[j].ok) return wrongPick(j); blip(true); settle(list[j]); };

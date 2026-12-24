@@ -103,13 +103,27 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 </head>
 <body>
 <main id="app"><div class="body"><h1>Spanish town</h1><p>Opening the shutters…</p></div></main>
-<script src="words.js"></script>
-<script src="sound.js"></script>
-<script src="voice.js"></script>
-<script src="voice-es.js"></script>
-<script src="daily-voice.js"></script>
-<script src="daily.js"></script>
-<script src="pics.js"></script>
+<script>
+// If the page can't start (say the browser kept a file from an older version), get every file fresh once, then offer a button.
+let started = false;
+const fresh = async () => {
+  await Promise.all([location.href.split('#')[0], ...[...document.scripts].map(s => s.src).filter(Boolean)].map(u => fetch(u, { cache: 'reload' }).catch(() => {})));
+  location.reload();
+};
+addEventListener('error', () => {
+  if (started) return;
+  let tried = true; try { tried = sessionStorage.fresh; sessionStorage.fresh = 1; } catch (e) {}
+  if (!tried) return fresh();
+  document.querySelector('#app .body').innerHTML = '<h1>Spanish town</h1><p>The town didn\u2019t open. Check your signal, then try again. Your progress is safe.</p><button class="go" onclick="fresh()">Try again</button>';
+}, true);
+</script>
+<script src="words.js?v=c2e26a91"></script>
+<script src="sound.js?v=97af4958"></script>
+<script src="voice.js?v=bf5f00f7"></script>
+<script src="voice-es.js?v=b51f300c"></script>
+<script src="daily-voice.js?v=8ceb38da"></script>
+<script src="daily.js?v=e356aa39"></script>
+<script src="pics.js?v=6107c819"></script>
 <script>
 {
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)], app = $('#app');
@@ -156,7 +170,7 @@ const mark = () => { if (!S.days.includes(day())) S.days.push(day()); save(); };
 /* ---------- sound: one recording, cut into clips ---------- */
 // Clips play through one audio context that stays awake during the game, because phones drop the first instant of a sound after silence.
 let ac, soundOff = false, playing = null, awake = false;
-const TAPES = { la: { file: 'voice.mp3', map: VOICE }, es: { file: 'voice-es.mp3', map: VOICE_ES }, daily: { file: 'daily-voice.mp3', map: VOICE_DAILY } };
+const TAPES = { la: { file: 'voice.mp3?v=620ba870', map: VOICE }, es: { file: 'voice-es.mp3?v=dc2291a0', map: VOICE_ES }, daily: { file: 'daily-voice.mp3?v=50911e62', map: VOICE_DAILY } };
 const accent = () => spain() ? 'es' : 'la';
 // Loads a recording once; asks again only if it failed.
 function loadSound(name) {
@@ -506,6 +520,7 @@ function finish(p, what, who) {
 }
 useAccent(); loadSound(accent());
 home();
+started = true; try { sessionStorage.removeItem('fresh'); } catch (e) {}
 if (WEB && location.protocol === 'https:') navigator.serviceWorker?.register('sw.js').catch(() => {});
 }
 </script>

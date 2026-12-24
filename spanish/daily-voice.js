@@ -1163,5 +1163,57 @@ const VOICE_DAILY = {
 "y|Adiós, gracias.": [
 3239856,
 11520
+],
+"y|¿Hablamos un poco más?": [
+3251376,
+13968
+],
+"Rosa|¡Claro que sí!": [
+3265344,
+9072
+],
+"Rosa|Yo me voy, pero mira, ahí viene Mateo.": [
+3274416,
+19584
+],
+"Mateo|¡Claro que sí!": [
+3294000,
+7920
+],
+"Mateo|Yo me voy, pero mira, ahí viene Lucía.": [
+3301920,
+16416
+],
+"Lucía|¡Claro que sí!": [
+3318336,
+7776
+],
+"Lucía|Yo me voy, pero mira, ahí viene Andrés.": [
+3326112,
+19440
+],
+"Andrés|¡Claro que sí!": [
+3345552,
+9216
+],
+"Andrés|Yo me voy, pero mira, ahí viene Carmen.": [
+3354768,
+19584
+],
+"Carmen|¡Claro que sí!": [
+3374352,
+10080
+],
+"Carmen|Yo me voy, pero mira, ahí viene Don Luis.": [
+3384432,
+20592
+],
+"Don Luis|¡Claro que sí!": [
+3405024,
+7776
+],
+"Don Luis|Yo me voy, pero mira, ahí viene Rosa.": [
+3412800,
+19584
 ]
 };

@@ -1,6 +1,6 @@
 // Network first, so updates arrive at once; the saved copy is only for when there is no signal.
 const CACHE = 'spanish-town';
-self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', 'words.js', 'sound.js', 'voice.js', 'pics.js', 'voice.mp3']))); self.skipWaiting(); });
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', 'words.js', 'sound.js', 'voice.js', 'pics.js', 'voice.mp3', 'voice-es.js', 'voice-es.mp3', 'daily.js', 'daily-voice.js', 'daily-voice.mp3']))); self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);

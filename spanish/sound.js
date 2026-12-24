@@ -1,12 +1,12 @@
 // Writes Spanish the way an English speaker would read it: ¿Cuánto cuesta? -> KWAHN-toh KWEHS-tah.
 // One character per sound, so words that sound the same in Latin American Spanish (hola, ola) come out the same.
 const letters = w => w.replace(/ch/g, 'C').replace(/ll/g, 'Y').replace(/rr/g, 'r').replace(/qu(?=[eiéí])/g, 'k').replace(/gu(?=[eiéí])/g, 'G').replace(/g(?=[eiéí])/g, 'H').replace(/c(?=[eiéí])/g, 's').replace(/h/g, '').replace(/j/g, 'H').replace(/z/g, 's').replace(/c/g, 'k').replace(/v/g, 'b').replace(/ñ/g, 'N').replace(/G/g, 'g').replace(/y$/, 'i').replace(/y/g, 'Y');
-function soundsLike(text) {
+function soundsLike(text, spain) {
   const plain = { á: 'a', é: 'e', í: 'i', ó: 'o', ú: 'u', ü: 'u' }, V = /[aeiouáéíóúü]/, STRONG = /[aeoáéíóú]/;
   const word = w => {
     w = w.toLowerCase();
     // 1. letters to sounds, keeping vowels as they are
-    const s = letters(w);
+    const s = letters(spain ? w.replace(/z/g, 'T').replace(/c(?=[eiéí])/g, 'T') : w);
     // 2. syllables: vowels group unless two strong ones meet; one consonant (or a pair like tr) opens the next syllable
     const syl = []; let on = '', i = 0;
     while (i < s.length) {
@@ -20,7 +20,7 @@ function soundsLike(text) {
     let st = syl.findIndex(x => /[áéíóú]/.test(x[1])); if (st < 0) st = /[aeiouns]$/.test(w) ? Math.max(0, syl.length - 2) : syl.length - 1;
     const NUC = { a: 'ah', e: 'eh', i: 'ee', o: 'oh', u: 'oo', ai: 'eye', ei: 'ay', oi: 'oy', au: 'ow', ui: 'wee', iu: 'yoo' };
     const nuc = x => { x = x.replace(/[áéíóúü]/g, c => plain[c]); if (NUC[x]) return NUC[x]; const g = { i: 'y', u: 'w' }[x[0]]; return g ? g + (NUC[x.slice(1)] || x.slice(1)) : x; };
-    const con = x => x.replace(/C/g, 'ch').replace(/Y/g, 'y').replace(/H/g, 'h').replace(/N/g, 'ny').replace(/x/g, 'ks');
+    const con = x => x.replace(/C/g, 'ch').replace(/Y/g, 'y').replace(/H/g, 'h').replace(/N/g, 'ny').replace(/x/g, 'ks').replace(/T/g, 'th');
     return syl.map((x, j) => { const t = con(x[0]) + nuc(x[1]) + con(x[2]); return j === st && syl.length > 1 ? t.toUpperCase() : t; }).join('-');
   };
   return text.replace(/[¿?¡!.,…]/g, '').trim().split(/\s+/).map(word).join(' ').replace(/\bsays\b/, 'sayss');
@@ -52,6 +52,6 @@ function gradeSpeech(target, tries) {
   const size = words.map(w => phones(plainWords(w).join('')).length), sum = size.reduce((a, b) => a + b, 0);
   return { words: words.map((w, i) => ({ w, s: per[i], g: per[i] >= .84 ? 'clear' : per[i] >= .55 ? 'close' : 'miss' })), score: sum ? per.reduce((a, x, i) => a + x * size[i], 0) / sum : 0 };
 }
-const HINTS = [[/ll/, 'll sounds like an English y'], [/ñ/, 'ñ sounds like the ny in canyon'], [/^h/, 'the h is silent'], [/j|g[eiéí]/, 'that letter is a strong, breathy h'], [/rr|^r/, 'roll the r'], [/qu/, 'qu sounds like k'], [/v/, 'v sounds like a soft b'], [/z|c[eiéí]/, 'it has an s sound, never z'], [/d/, 'the d is soft, tongue on the teeth']];
-function soundHint(w) { const c = plainWords(w).join(' '), h = HINTS.find(x => x[0].test(c)); return `${c}: ${soundsLike(c)}${h ? '. ' + h[1][0].toUpperCase() + h[1].slice(1) + '.' : ''}`; }
+const HINTS = [[/ll/, 'll sounds like an English y'], [/ñ/, 'ñ sounds like the ny in canyon'], [/^h/, 'the h is silent'], [/j|g[eiéí]/, 'that letter is a strong, breathy h'], [/rr|^r/, 'roll the r'], [/qu/, 'qu sounds like k'], [/v/, 'v sounds like a soft b'], [/z|c[eiéí]/, 'it has an s sound, never z', 'say th, as in think'], [/d/, 'the d is soft, tongue on the teeth']];
+function soundHint(w, spain) { const c = plainWords(w).join(' '), h = HINTS.find(x => x[0].test(c)), tip = h && (spain && h[2] || h[1]); return `${c}: ${soundsLike(c, spain)}${tip ? '. ' + tip[0].toUpperCase() + tip.slice(1) + '.' : ''}`; }
 if (typeof module !== 'undefined') module.exports = { soundsLike, gradeSpeech, soundHint };

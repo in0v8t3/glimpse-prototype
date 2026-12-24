@@ -76,4 +76,6 @@ const PLACES = [
    ['Cinco días. ¿Cuánto cuesta?','Five days. How much is it?',['Cuesta veinte al día.','It costs twenty a day.'],'Cuesta a la izquierda.','Está muy rico.'],
    ['Muy bien. Estoy en el hotel.','Very good. I’m at the hotel.',['Lo llevamos a su hotel.','We take it to your hotel.'],'Llame a un médico.','Mi madre es un hotel.']]}
 ];
-if (typeof module !== 'undefined') module.exports = PLACES;
+// The few lines that differ in Spain. The rest is the same Spanish with a different accent.
+const inSpain = t => t.replace(/\bjugo\b/g, 'zumo').replace('El menú', 'La carta').replace('el menú', 'la carta');
+if (typeof module !== 'undefined') { module.exports = PLACES; PLACES.inSpain = inSpain; }

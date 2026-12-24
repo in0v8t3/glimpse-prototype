@@ -18,8 +18,8 @@ The puzzles in `chess/tactics.csv`, and those in the tactics lessons, come from 
 
 ## Spanish town
 
-`spanish/` teaches everyday Spanish from zero: pictures, recorded words, sentence building, and conversations you can speak or tap.
+`spanish/` teaches everyday Spanish from zero: pictures, recorded words, sentence building, conversations you can speak or tap, and a new small talk each day. It uses Spain's Spanish, with a switch to Latin American.
 
 Play it at https://in0v8t3.github.io/glimpse-prototype/spanish/
 
-Speaking uses the browser's own speech recognition, so it needs Chrome (or another browser that has it) and permission to use the microphone. The browser's maker processes the audio; the game itself keeps no recordings. The voices were made with [Kokoro](https://github.com/thewh1teagle/kokoro-onnx) and [Piper](https://github.com/OHF-Voice/piper1-gpl).
+Speaking uses the browser's own speech recognition, so it needs Chrome (or another browser that has it) and permission to use the microphone. The browser's maker processes the audio; the game itself keeps no recordings. The voices were made with [Kokoro](https://github.com/thewh1teagle/kokoro-onnx) and [Piper](https://github.com/OHF-Voice/piper1-gpl). Some of the voices from Spain are trained on the [Sharvard corpus](https://datashare.ed.ac.uk/handle/10283/574) (CC BY 3.0).

@@ -7,7 +7,7 @@
 <meta name="claude:search" content="A chess trainer for complete beginners, made for phones. Players learn how each piece moves on an interactive board, learn tactics, endgames, openings and planning, practise puzzles from real games, play the computer at eight strengths, and get a coach's report on each game, with lessons and puzzles for their weak spots. Several people can keep profiles on one phone, and play each other there or by sending moves as message links. Warm wood tones, with large hand-drawn pieces. Similar to a chess learning app or chess course.">
 <meta name="robots" content="noindex">
 <meta property="og:title" content="Chess trainer">
-<meta property="og:description" content="Learn chess from zero, and play your family by message.">
+<meta property="og:description" content="Learn chess from zero, and play your family on their own phones.">
 <meta property="og:image" content="https://in0v8t3.github.io/glimpse-prototype/chess/icon-512.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap" rel="stylesheet">
@@ -77,6 +77,8 @@ a.go{display:grid;place-items:center;text-decoration:none}
 .mom button{align-items:flex-start;padding:12px 2px}.mom i{font-style:normal;font-weight:600;flex:none;width:30px;height:30px;border-radius:50%;background:#b5200c;color:#fff;display:grid;place-items:center;font-size:16px}.mom b{font-weight:500}
 .tip{background:var(--soft);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px}
 .hab{display:grid;gap:4px}.hab .meter{height:10px}
+.toast{position:fixed;left:14px;right:14px;top:14px;z-index:8;min-height:56px;border:0;border-radius:16px;background:var(--sun);color:#2b1a10;font-weight:600;box-shadow:0 6px 20px #2b1a1066}
+.code{text-align:center}.code b{display:block;font-size:30px;letter-spacing:4px;color:var(--ink)}
 .meter{height:12px;border-radius:6px;background:var(--line);overflow:hidden}.meter i{display:block;height:100%;width:0;background:var(--btn)}
 </style>
 </head>
@@ -134,6 +136,8 @@ const save = () => { try { localStorage.setItem(KEY, last = JSON.stringify(S)); 
 // The family version lives on the web; inside Claude the page can't share links or stay on a home screen.
 const HOME = 'https://in0v8t3.github.io/glimpse-prototype/chess/';
 const WEB = /github\.io$|^localhost$/.test(location.hostname), HERE = WEB ? location.origin + location.pathname : HOME;
+// The service that carries moves between phones (server/worker.js).
+const NET = location.hostname === 'localhost' ? 'http://localhost:8787' : 'https://family-chess.glimpse-games.workers.dev';
 const rid = () => Array.from({ length: 8 }, () => 'abcdefghjkmnpqrstuvwxyz23456789'[Math.random() * 31 | 0]).join('');
 const day = (add = 0) => { const d = new Date(); d.setDate(d.getDate() + add); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, 0)}-${String(d.getDate()).padStart(2, 0)}`; };
 const me = () => S.players[S.cur];
@@ -220,7 +224,8 @@ function Board(host, o) {
 const say = (t, good) => { const e = $('#say'); e.textContent = t; e.classList.toggle('y', !!good); };
 const slideOf = m => [E.from(m), E.to(m)];
 
-function show(html) { screen++; document.querySelectorAll('.pop').forEach(x => x.remove()); app.innerHTML = html; scrollTo(0, 0); }
+let view = {}; // what is on screen, for moves that arrive from other phones
+function show(html) { screen++; view = {}; document.querySelectorAll('.pop').forEach(x => x.remove()); app.innerHTML = html; scrollTo(0, 0); }
 const bar = (t, right = '') => `<div class="bar">${ico('back', 'back', 'Back')}${t}${right}</div>`;
 const stage = (top, extra = '') => `${top}<p class="say" id="say" role="status"></p>${extra}<div id="b" style="padding:0 6px"></div><div class="foot" id="foot"></div>`;
 const foot = (...bs) => { $('#foot').innerHTML = bs.map(([t, , c], i) => `<button class="go ${c || ''}" data-i="${i}">${t}</button>`).join(''); $('#foot').onclick = e => { const b = e.target.closest('button'); if (b) bs[+b.dataset.i][1](); }; };
@@ -244,10 +249,11 @@ function home() {
     <h1>${next ? k ? 'Learn the moves' : 'Let’s learn chess' : all ? 'Done for today' : 'Today’s training'}</h1>${art()}</div>
     <div class="body"><button class="go" id="go">${step[0]}</button>
     ${next ? `<div><div class="dots" aria-hidden="true">${BASIC.map(l => `<i class="${p.done[l.id] ? 'on' : ''}"></i>`).join('')}</div><p class="sub" style="margin-top:8px">${k} of ${BASIC.length} lessons done</p></div>` : `<ol class="day" style="grid-template-columns:repeat(${t.les || more ? 4 : 3},minmax(0,1fr))">${t.les || more ? `<li class="${t.les ? 'ok' : ''}">1 lesson</li>` : ''}<li class="${t.puz ? 'ok' : ''}">5 puzzles</li><li class="${t.game ? 'ok' : ''}">1 game</li><li class="${t.rep ? 'ok' : ''}">1 mistake</li></ol><p class="sub">Puzzle level ${rt(p)}. Computer strength ${p.lvl} of 8. ${p.days.length} ${p.days.length === 1 ? 'day' : 'days'} practised.</p>`}
-    ${mine.length ? `<div class="list" id="ml">${mine.map(g => `<button data-g="${g.id}">${pc(6 * g.you)}<b>You and ${esc(g.op)}</b>${g.done ? '<small>Finished</small>' : myTurn(g) ? '<span class="done">Your move</span>' : '<small>Waiting</small>'}</button>`).join('')}</div>` : ''}
+    ${mine.length ? `<div class="list" id="ml">${mine.map(g => `<button data-g="${g.id}">${pc(6 * g.you)}<b>You and ${esc(g.op)}</b>${g.done ? '<small>Finished</small>' : g.off ? '' : myTurn(g) ? '<span class="done">Your move</span>' : '<small>Waiting</small>'}</button>`).join('')}</div>` : ''}
     <nav class="nav"><button id="n1">${pc(2, '')}Lessons</button><button id="n2">${pc(5, '')}Puzzles</button><button id="n3">${pc(6, '')}Play</button><button id="n4">${pc(3, '')}Coach</button></nav></div>`);
   $('#go').onclick = step[1]; $('#who').onclick = family; $('#n1').onclick = lessons; $('#n2').onclick = () => practice(!next && !t.puz); $('#n3').onclick = setup; $('#n4').onclick = coach;
-  if (mine.length) $('#ml').onclick = e => { const b = e.target.closest('button'); if (b) mailGame(S.mail.find(g => g.id === b.dataset.g)); };
+  if (mine.length) $('#ml').onclick = e => { const b = e.target.closest('button'); if (b) mailGame(mine.find(g => g.id === b.dataset.g)); };
+  view = { home: 1 };
   save();
 }
 function nameForm(title, btn, back, then = home, name = '') {
@@ -601,23 +607,25 @@ const PAWNS = '4k3/pppppppp/8/8/8/8/PPPPPPPP/4K3 w - - 0 1';
 let opt = { vs: 'cpu', kind: 'full', you: 1, turn: 0 };
 function setup() {
   if (opt.vs === 'mail' && !WEB) { opt.vs = 'cpu'; return moveOut(); }
-  const p = me(), others = S.players.filter(x => x !== p);
+  const p = me(), others = S.players.filter(x => x !== p), pals = p.pals || [];
   const seg = (id, vals) => `<div class="seg" data-k="${id}">${vals.map(([v, t]) => `<button data-v="${v}" aria-pressed="${String(opt[id]) === String(v)}">${t}</button>`).join('')}</div>`;
   show(`${bar('<h2>Play</h2>')}<div class="body">
     ${S.game && opt.vs !== 'mail' ? '<button class="go" id="res">Continue your game</button>' : ''}
-    ${seg('vs', [['cpu', 'Computer'], ['two', 'Same phone'], ['mail', 'By message']])}
+    ${seg('vs', [['cpu', 'Computer'], ['two', 'Same phone'], ['mail', 'Two phones']])}
     ${seg('kind', [['full', 'Full game'], ['pawn', 'Pawn race']])}
     ${opt.kind === 'pawn' ? '<p>Kings and pawns only. First pawn across wins.</p>' : ''}
     ${seg('you', [[1, 'You’re white'], [-1, 'You’re black']])}
-    ${opt.vs === 'mail' ? `<label class="lab" for="nm">Who are you inviting?<input id="nm" maxlength="16" autocomplete="off"></label><p class="sub">You make a move and send it as a message. They tap it, move, and send it back.</p>` : opt.vs === 'cpu' ? `<label class="lab" for="lv">Computer strength<select id="lv">${[1, 2, 3, 4, 5, 6, 7, 8].map(n => `<option value="${n}"${n === p.lvl ? ' selected' : ''}>${n}${n === 1 ? ', gentlest' : n === 8 ? ', toughest' : ''}</option>`).join('')}</select></label>` : `<label class="lab" for="op">Playing against<select id="op">${others.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}<option value="0">Guest</option></select></label>${seg('turn', [[0, 'Board stays put'], [1, 'Turn board each move']])}`}
-    <button class="go ${S.game && opt.vs !== 'mail' ? 'b' : ''}" id="new">New game</button></div>`);
+    ${opt.vs === 'mail' ? `${pals.length ? `<label class="lab" for="pal">Playing against<select id="pal">${pals.map(x => `<option value="${x.a}">${esc(x.n)}</option>`).join('')}<option value="">Someone new</option></select></label>` : ''}<label class="lab" id="nw" for="nm"${pals.length ? ' hidden' : ''}>Who are you inviting?<input id="nm" maxlength="16" autocomplete="off"></label>` : opt.vs === 'cpu' ? `<label class="lab" for="lv">Computer strength<select id="lv">${[1, 2, 3, 4, 5, 6, 7, 8].map(n => `<option value="${n}"${n === p.lvl ? ' selected' : ''}>${n}${n === 1 ? ', gentlest' : n === 8 ? ', toughest' : ''}</option>`).join('')}</select></label>` : `<label class="lab" for="op">Playing against<select id="op">${others.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}<option value="0">Guest</option></select></label>${seg('turn', [[0, 'Board stays put'], [1, 'Turn board each move']])}`}
+    <button class="go ${S.game && opt.vs !== 'mail' ? 'b' : ''}" id="new">New game</button>${opt.vs === 'mail' ? '<button class="go b" id="jn">I have a code</button>' : ''}</div>`);
   $('#back').onclick = home;
+  if ($('#jn')) $('#jn').onclick = joinCode;
+  if ($('#pal')) $('#pal').onchange = e => { $('#nw').hidden = !!e.target.value; if (!e.target.value) $('#nm').focus(); };
   if ($('#res')) $('#res').onclick = game;
-  app.querySelectorAll('.seg').forEach(s => s.onclick = e => { const b = e.target.closest('button'); if (!b) return; const v = b.dataset.v; opt[s.dataset.k] = isNaN(v) ? v : +v; const l = $('#lv')?.value; if (l) p.lvl = +l; setup(); });
+  app.querySelectorAll('.seg').forEach(s => s.onclick = e => { const b = e.target.closest('button'); if (!b) return; const v = b.dataset.v; opt[s.dataset.k] = isNaN(v) ? v : +v; const l = $('#lv')?.value, pal = $('#pal')?.value, nm = $('#nm')?.value; if (l) p.lvl = +l; setup(); if (nm && $('#nm')) $('#nm').value = nm; if (pal != null && $('#pal')) { $('#pal').value = pal; $('#nw').hidden = !!pal; } });
   $('#new').onclick = () => {
     if (opt.vs === 'mail') {
-      const g = { id: rid(), pid: p.id, kind: opt.kind, you: opt.you, me: p.name, op: $('#nm').value.trim() || 'Friend', moves: [], draft: null, res: '', done: 0 };
-      S.mail.push(g); save(); return mailGame(g);
+      const x = pals.find(x => x.a === $('#pal')?.value);
+      return newMail(opt.kind, opt.you, x ? x.n : $('#nm').value.trim() || 'Friend', x?.a);
     }
     if (opt.vs === 'cpu') p.lvl = +$('#lv').value;
     const op = S.players.find(x => x.id === +($('#op')?.value || 0));
@@ -698,17 +706,15 @@ function game() {
   if (cpu && p.t !== g.you) reply();
 }
 
-/* ---------- games by message ---------- */
-// A link holds the whole game: #g.<id>.<kind and who resigned>.<white>.<black>.<moves>.z
+/* ---------- games on two phones ---------- */
+// The invitation link holds the whole game so far: #g.<id>.<kind and who resigned>.<white>.<black>.<moves>.z
 // Each move is two characters, from and to. A promotion adds a doubled character for the new piece.
 const AB = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
 const c64 = s => AB[(s >> 4) * 8 + (s & 15)], s88 = c => { const i = AB.indexOf(c); return (i >> 3) * 16 + (i & 7); };
 const encName = n => encodeURIComponent(n).replace(/[.!'()*~_-]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, 0));
-function linkOf(g) {
-  const [w, b] = g.you > 0 ? [g.me, g.op] : [g.op, g.me];
-  const mv = g.moves.map(m => c64(E.from(m)) + c64(E.to(m)) + (E.promo(m) ? AB[E.promo(m)].repeat(2) : '')).join('');
-  return `${HERE}#g.${g.id}.${g.kind[0]}${g.res || '0'}.${encName(w)}.${encName(b)}.${mv}.z`;
-}
+const mvOf = g => g.moves.map(m => c64(E.from(m)) + c64(E.to(m)) + (E.promo(m) ? AB[E.promo(m)].repeat(2) : '')).join('');
+const hashOf = (id, kind, res, w, b, mv) => `#g.${id}.${kind[0]}${res || '0'}.${encName(w)}.${encName(b)}.${mv}.z`;
+const linkOf = g => HERE + hashOf(g.id, g.kind, g.res, ...(g.you > 0 ? [g.me, g.op] : [g.op, g.me]), mvOf(g));
 function readLink(h) { // everything in a link is checked; null means it isn't a real game
   try {
     const [, id, k, w, b, mv, z] = h.split('.');
@@ -730,7 +736,7 @@ const myTurn = g => (g.moves.length % 2 ? -1 : 1) === g.you && !g.draft || !!g.d
 function openLink(h) {
   const L = readLink(h);
   if (!L) return note('This link looks broken', 'Ask them to send it again.');
-  let g = S.mail.find(x => x.id === L.id);
+  let g = S.mail.find(x => x.id === L.id && x.pid === me()?.id) || S.mail.find(x => x.id === L.id);
   if (g) {
     S.cur = Math.max(0, S.players.findIndex(p => p.id === g.pid));
     const same = g.moves.every((m, i) => m === L.moves[i]);
@@ -741,7 +747,7 @@ function openLink(h) {
     save(); return mailGame(g);
   }
   const you = L.res ? L.res === 'w' ? -1 : 1 : L.t, mine = you > 0 ? L.w : L.b, op = (you > 0 ? L.b : L.w) || 'Friend';
-  const join = () => { g = { id: L.id, pid: me().id, kind: L.kind, you, me: me().name, op, moves: L.moves, draft: null, res: L.res, done: 0 }; S.mail.push(g); save(); mailGame(g); };
+  const join = () => { g = { id: L.id, pid: me().id, kind: L.kind, you, me: me().name, op, moves: L.moves, draft: null, res: L.res, done: 0 }; S.mail.push(g); keyFor(me()); save(); mailGame(g); sync(); };
   const guess = mine === 'Friend' ? '' : mine;
   if (!S.players.length) return nameForm(`${esc(op)} wants to play chess`, 'Play', null, join, guess);
   const i = S.players.findIndex(p => p.name.toLowerCase() === mine.toLowerCase());
@@ -754,6 +760,144 @@ function openLink(h) {
 function note(t, sub) {
   show(`<div class="hero"><h1>${t}</h1>${art()}</div><div class="body"><p>${sub}</p><button class="go" id="a">Home</button></div>`);
   $('#a').onclick = home;
+}
+function newMail(kind, you, op, opa) {
+  const p = me();
+  let g = opa && S.mail.find(g => g.pid === p.id && g.opa === opa && g.kind === kind && !g.done && !g.moves.length); // both pressed Play again
+  if (!g) { g = { id: rid(), pid: p.id, kind, you, me: p.name, op, opa, moves: [], draft: null, res: '', done: 0 }; S.mail.push(g); }
+  keyFor(p); save(); mailGame(g); sync();
+}
+function joinCode() {
+  show(`${bar('<h2>Join a game</h2>')}<form class="body" id="f"><label class="lab" for="cd">Code<input id="cd" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label><button class="go">Join</button><p class="sub" id="er" role="status"></p></form>`);
+  $('#back').onclick = setup; $('#cd').focus();
+  $('#f').onsubmit = async e => {
+    e.preventDefault();
+    const s = screen, r = await ask('/join', { code: $('#cd').value.toUpperCase().replace(/[^A-Z0-9]/g, '') }).catch(() => null);
+    if (s !== screen) return;
+    if (r?.game) return openLink(hashOf(r.game.id, r.game.kind, r.game.res, r.game.wn, r.game.bn, r.game.mv));
+    $('#er').textContent = r ? 'That code didn’t work. Check it and try again.' : 'No signal. Try again in a moment.';
+  };
+}
+
+/* ---------- carrying moves between phones ---------- */
+// Everything goes through one call: it sends what changed here and brings back what changed there.
+// A move that can't be sent stays marked as unsent and goes with the next call.
+const b64 = u => { let t = ''; for (const c of u) t += String.fromCharCode(c); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const ver = g => g.moves.length + (g.res || '-');
+const unsent = g => !g.off && g.ack !== ver(g) && !(g.ack == null && g.done);
+const keyFor = p => p.key ??= b64(crypto.getRandomValues(new Uint8Array(32)));
+const since = {}; // by player, only for this visit, so each visit starts with a full look
+let busy = null, again = false, noNet = false, stir = Date.now();
+async function ask(path, body, key) {
+  const r = await fetch(NET + path, { method: 'POST', body: JSON.stringify(body), headers: key ? { authorization: 'Bearer ' + key } : {}, signal: AbortSignal.timeout(12000) });
+  if (r.status >= 500) throw new Error('server');
+  return r.json();
+}
+function sync() {
+  if (!WEB) return;
+  if (busy) { again = true; return busy; }
+  const was = noNet;
+  return busy = (async () => {
+    const hit = new Set();
+    await null; // so busy is set before anything below can clear it
+    try {
+      for (const { id } of [...S.players]) await syncPlayer(id, hit);
+      noNet = false;
+    } catch (e) { noNet = true; console.warn('sync', e.message); }
+    busy = null;
+    if (hit.size || was !== noNet) arrived(hit);
+    if (again) { again = false; return sync(); }
+  })();
+}
+async function syncPlayer(pid, hit) {
+  const who = () => S.players.find(p => p.id === pid), p = who(), mine = () => S.mail.filter(g => g.pid === pid);
+  if (mine().some(unsent)) keyFor(p);
+  if (!p.key) return;
+  const out = mine().filter(unsent).slice(0, 8), sent = new Map(out.map(g => [g.id, ver(g)])), gone = (p.gone || []).slice(0, 8);
+  const r = await ask('/sync', { since: since[p.key] || 0, hide: gone, push: sub && p.sub !== sub.ep ? sub : undefined,
+    put: out.map(g => ({ id: g.id, kind: g.kind, you: g.you, me: g.me, op: g.op, to: g.opa || undefined, mv: mvOf(g), res: g.res })) }, p.key);
+  if (!Array.isArray(r.games)) throw new Error('answer');
+  const u = who(); // another tab may have replaced the saved state meanwhile
+  if (!u || u.key !== p.key) return;
+  const before = JSON.stringify(S);
+  if (sub) u.sub = sub.ep;
+  if (gone.length) u.gone = u.gone.filter(x => !gone.includes(x));
+  const rows = new Map(r.games.map(x => [x.id, x]));
+  for (const id in r.put) {
+    if (r.put[id].game) rows.set(id, r.put[id].game);
+    else { const g = mine().find(g => g.id === id); if (g) { g.off = 1; hit.add(g); } } // the seat belongs to someone else
+  }
+  for (const x of rows.values()) if (!u.gone?.includes(x.id)) take(u, x, sent.get(x.id), hit);
+  since[p.key] = r.t;
+  if (JSON.stringify(S) !== before) save();
+  if (mine().filter(unsent).some(g => !sent.has(g.id))) again = true;
+}
+function over(g) {
+  const p = E.parse(startOf(g)), keys = [k4(p)];
+  for (const m of g.moves) { E.make(p, m); keys.push(k4(p)); }
+  return !!(g.res || outcome(g, p, keys));
+}
+function take(u, x, sent, hit) { // brings one game up to date with the service
+  const L = readLink(hashOf(x.id, x.kind, x.res, x.wn, x.bn, x.mv));
+  if (!L) return;
+  let g = S.mail.find(g => g.id === x.id && g.pid === u.id);
+  const op = (x.you > 0 ? L.b : L.w) || 'Friend';
+  if (!g) {
+    g = { id: x.id, pid: u.id, kind: L.kind, you: x.you, me: u.name, op, opa: x.op, moves: L.moves, draft: null, res: L.res, done: 0 };
+    g.ack = ver(g); g.done = +over(g); // already over: this player counted it on another phone
+    S.mail.push(g); hit.add(g);
+  } else {
+    const old = [ver(g), g.op, g.opa, g.code].join(), ahead = g.moves.length > L.moves.length && L.moves.every((m, i) => m === g.moves[i]);
+    const keep = (ahead || g.res && !L.res) && (sent == null || sent !== ver(g)); // made here after that call left
+    if (!keep) {
+      if (String(g.moves) !== String(L.moves)) { g.moves = L.moves; g.draft = null; }
+      g.res = L.res; g.ack = ver(g);
+      if (g.res) g.draft = null;
+    }
+    g.op = op; g.opa = x.op; g.code = x.code;
+    if (old !== [ver(g), g.op, g.opa, g.code].join()) hit.add(g);
+    if (sent != null) hit.add(g);
+  }
+  if (!x.op) return;
+  const pal = (u.pals ??= []).find(q => q.a === x.op);
+  if (pal) pal.n = op; else u.pals = [{ a: x.op, n: op }, ...u.pals].slice(0, 20);
+}
+function arrived(hit) {
+  if (hit.size) stir = Date.now();
+  if (view.home) { if (hit.size) home(); return; }
+  if (view.g) {
+    const g = S.mail.find(g => g.id === view.g.id && g.pid === view.g.pid);
+    if (g && (g !== view.g || hit.has(g) || !hit.size)) return g === view.g ? view.fresh() : mailGame(g);
+  }
+  const g = [...hit].find(g => g.pid === me()?.id && myTurn(g) && !g.done && !g.off);
+  if (g) toast(`${g.op} ${g.moves.length ? 'moved. Your turn.' : 'wants to play'}`, g.id, g.pid);
+}
+function toast(t, id, pid) {
+  $('.toast')?.remove();
+  const b = document.createElement('button'); b.className = 'toast'; b.textContent = t; b.setAttribute('role', 'status');
+  b.onclick = () => { b.remove(); const g = S.mail.find(g => g.id === id && g.pid === pid); if (g) mailGame(g); };
+  document.body.append(b); setTimeout(() => b.remove(), 7000);
+}
+// Looks often while a game is open and something is happening, and now and then otherwise.
+let looked = Date.now();
+if (WEB) setInterval(() => {
+  if (document.hidden || busy || !S.players.some(p => p.key)) return;
+  const quiet = Date.now() - stir, gap = view.g ? quiet < 3e5 ? 2500 : 10000 : view.home ? 10000 : 30000;
+  if (Date.now() - looked >= gap) { looked = Date.now(); sync(); }
+}, 500);
+
+// Alerts when it's your move and the app is closed.
+let sub = null;
+const canAlert = () => WEB && 'PushManager' in window && 'Notification' in window && navigator.serviceWorker;
+async function alerts() {
+  const reg = await navigator.serviceWorker.ready;
+  const s = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: un64((await ask('/key', {})).key) });
+  sub = { ep: s.endpoint, k: b64(new Uint8Array(s.getKey('p256dh'))), s: b64(new Uint8Array(s.getKey('auth'))) };
+  return sync();
+}
+function alertButton() {
+  if (canAlert()) return Notification.permission === 'default' ? ['Alert me when it’s my turn', async () => { const ok = await Notification.requestPermission() === 'granted'; if (view.g) view.fresh(); if (ok) alerts().catch(() => {}); }, 'b'] : null;
+  return null;
 }
 // Opens the phone's share menu, or offers copy and WhatsApp. ok runs once it has been handed over.
 function send(text, url, ok) {
@@ -779,6 +923,8 @@ function mailGame(g) {
   load();
   show(`${bar('<h2 id="say" role="status"></h2>')}${side(g, -g.you, 'top')}<div id="b" style="padding:0 6px"></div>${side(g, g.you, 'bot')}<div class="foot" id="foot"></div>`);
   $('#back').onclick = home;
+  view = { g, fresh() { const n = all().length; load(); b.o.p = p; const ms = all(); if (ms.length !== n || shown !== ms.length) b.clear(); paint(ms.length > shown ? slideOf(ms.at(-1)) : undefined); } };
+  let shown = all().length;
   const b = Board($('#b'), { p, flip: g.you < 0, moves: () => E.moves(p), onBad: () => { if (E.inCheck(p)) say('Your king is in check'); },
     onMove(m) { g.draft = m; save(); load(); b.o.p = p; paint(slideOf(m)); } });
   const count = r => { // once per game
@@ -788,43 +934,45 @@ function mailGame(g) {
     if (g.moves.length > 5) { u.played++; today().game = 1; if (won) u.won++; if (g.kind === 'full') record(u, g, r[0] * g.you); mark(); }
     save();
   };
-  const hand = (text, then) => () => send(text, linkOf({ ...g, moves: all() }), () => { if (g.draft) { g.moves.push(g.draft); g.draft = null; } then?.(); save(); paint(); });
-  const hi = g.op === 'Friend' ? '' : `, ${g.op}`;
+  const go = () => { keyFor(S.players.find(x => x.id === g.pid)); stir = Date.now(); save(); paint(); sync(); };
+  const remove = () => { const u = S.players.find(x => x.id === g.pid); if (g.ack != null) (u.gone ??= []).push(g.id); S.mail = S.mail.filter(x => x !== g); save(); sync(); home(); };
   function paint(slide) {
-    const r = end(), mine = p.t === g.you, ms = all();
-    b.o.locked = !mine || !!g.draft || !!r;
+    const r = end(), mine = p.t === g.you, ms = all(); shown = ms.length;
+    b.o.locked = !mine || !!g.draft || !!r || !!g.off;
     b.o.bad = E.inCheck(p) ? p.k[p.t] : -1;
     b.o.last = ms.length ? slideOf(ms.at(-1)) : null;
     b.draw(slide); taken(g, p);
     if (r && !g.draft) {
       count(r);
       say(!r[0] ? 'A draw' : r[0] === g.you ? 'You won!' : `${g.op} won`, 1);
-      const bs = [['Play again', () => { opt = { ...opt, vs: 'mail', kind: g.kind, you: -g.you }; setup(); $('#nm').value = g.op; }]];
-      if (me().rev?.moves === g.moves || me().rev && String(me().rev.moves) === String(g.moves)) bs.unshift(['Ask the coach', review]);
-      // the loser of a sent game may not have seen it yet
-      foot(...bs.map((x, i) => i ? [...x, 'b'] : x), ['Send the result again', hand(`Chess: our game is over${hi}.`), 'b'], ['Remove from list', () => { S.mail = S.mail.filter(x => x !== g); save(); home(); }, 'b']);
-      $('#foot').insertAdjacentHTML('afterbegin', `<p style="text-align:center">${esc(r[1])}.</p>`);
+      const bs = [['Play again', () => { if (g.opa) return newMail(g.kind, -g.you, g.op, g.opa); opt = { ...opt, vs: 'mail', kind: g.kind, you: -g.you }; setup(); }]];
+      if (me().rev && String(me().rev.moves) === String(g.moves)) bs.unshift(['Ask the coach', review]);
+      foot(...bs.map((x, i) => i ? [...x, 'b'] : x), ['Remove from list', remove, 'b']);
+      $('#foot').insertAdjacentHTML('afterbegin', `<p style="text-align:center">${esc(r[1])}.${unsent(g) && noNet ? ' No signal. It will send by itself.' : ''}</p>`);
       return;
     }
+    if (g.off) { say('This game already has two players'); return foot(['Remove from list', remove]); }
     if (g.draft) {
       say(r ? r[0] ? 'That wins! Send it.' : 'That’s a draw. Send it.' : 'Send your move');
-      return foot(['Send move', hand(r ? `Chess: our game is over${hi}. Take a look.` : g.moves.length ? `Chess: your move${hi}.` : `${g.me} wants to play chess with you. Tap to join.`)], ['Take it back', () => { g.draft = null; save(); load(); b.o.p = p; b.clear(); paint(); }, 'b']);
+      return foot(['Send move', () => { g.moves.push(g.draft); g.draft = null; go(); }], ['Take it back', () => { g.draft = null; save(); load(); b.o.p = p; b.clear(); paint(); }, 'b']);
     }
-    const quit = ['Give up', () => foot(['Yes, give up', () => { g.res = g.you > 0 ? 'w' : 'b'; hand(`Chess: ${g.me} gave up. You win${hi}!`)(); save(); paint(); }], ['Keep playing', () => paint(), 'b']), 'b'];
+    const quit = ['Give up', () => foot(['Yes, give up', () => { g.res = g.you > 0 ? 'w' : 'b'; go(); }], ['Keep playing', () => paint(), 'b']), 'b'], bell = alertButton();
     if (mine) { say(E.inCheck(p) ? 'You’re in check' : 'Your move'); return foot(quit); }
-    say(ms.length ? `Waiting for ${g.op}` : `${g.op} starts`);
-    foot(ms.length ? ['Send it again', hand(`Chess: your move${hi}.`), 'b'] : ['Send invitation', hand(`${g.me} wants to play chess with you. Tap to join.`)], quit);
+    if (g.opa) say(ms.length ? `Waiting for ${g.op}` : `${g.op} starts`); else say(`Invite ${g.op === 'Friend' ? 'your friend' : g.op}`);
+    foot(...(g.opa ? [] : [['Send invitation', () => send(`${g.me} wants to play chess with you. Tap to join.`, linkOf(g), () => {})]]), ...(bell ? [bell] : []), quit);
+    const line = unsent(g) && noNet ? '<p style="text-align:center">No signal. It will send by itself.</p>' : g.opa ? '' : g.code ? `<p class="sub code">Or they open Chess, tap Play, Two phones, I have a code<b>${g.code.slice(0, 3)} ${g.code.slice(3)}</b></p>` : '';
+    $('#foot').insertAdjacentHTML('afterbegin', line);
+    if (g.opa && /iPhone/.test(navigator.userAgent) && !navigator.standalone) $('#foot').insertAdjacentHTML('beforeend', '<p class="sub" style="text-align:center">For alerts, add Chess to your home screen.</p>');
   }
   paint();
 }
 
 /* ---------- moving a player to another phone ---------- */
-const b64 = u => { let t = ''; for (const c of u) t += String.fromCharCode(c); return btoa(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const un64 = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const pipe = async (u, T) => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(T)).arrayBuffer());
 async function packPlayer(p) {
   p.uid ??= rid(); save();
-  const { id, rev, today, games, ...x } = p;
+  const { id, rev, today, games, sub, gone, ...x } = p; // the key goes along, so games on two phones follow the player
   const u = new TextEncoder().encode(JSON.stringify({ ...x, games: (games || []).map(({ mv, ...g }) => g), today, seen: p.seen.slice(-300) }));
   return `${HERE}#p.` + b64(await pipe(u, new CompressionStream('deflate-raw')));
 }
@@ -841,7 +989,7 @@ function clean(x) { // a player from a link: keep only fields we know, in the fo
   const int = (v, a, b, d) => Number.isFinite(v) ? Math.min(b, Math.max(a, Math.round(v))) : d, str = v => typeof v === 'string', arr = v => Array.isArray(v) ? v : [];
   const date = v => str(v) && /^\d{4}-\d\d-\d\d$/.test(v), name = str(x.name) ? x.name.trim().slice(0, 16) : '';
   if (!name) return null;
-  const p = { uid: /^[a-z0-9]{8}$/.test(x.uid) ? x.uid : rid(), name, col: COLS.includes(x.col) ? x.col : COLS[0], done: {}, skill: {}, rt: int(x.rt, 400, 1800, 500), lvl: int(x.lvl, 1, 8, 1), rev: null };
+  const p = { uid: /^[a-z0-9]{8}$/.test(x.uid) ? x.uid : rid(), key: str(x.key) && /^[\w-]{43}$/.test(x.key) ? x.key : undefined, name, col: COLS.includes(x.col) ? x.col : COLS[0], done: {}, skill: {}, rt: int(x.rt, 400, 1800, 500), lvl: int(x.lvl, 1, 8, 1), rev: null };
   for (const k of ['lost', 'won', 'played']) p[k] = int(x[k], 0, 99999, 0);
   for (const k of ['mate', 'free', 'save', 'safe']) p.skill[k] = int(x.skill?.[k], 0, 99, 0);
   for (const l of LESSONS) if (x.done?.[l.id]) p.done[l.id] = 1;
@@ -854,6 +1002,7 @@ function clean(x) { // a player from a link: keep only fields we know, in the fo
     for (const k in COACH.HABITS) if (g.cats?.[k] > 0) cats[k] = int(g.cats[k], 1, 99, 1);
     return [{ id: rid(), d: g.d, op: str(g.op) ? g.op.slice(0, 16) : '', res: int(g.res, -1, 1, 0), you: g.you === -1 ? -1 : 1, cats }];
   });
+  p.pals = arr(x.pals).filter(q => q && str(q.a) && /^[\w-]{22}$/.test(q.a) && str(q.n)).map(q => ({ a: q.a, n: q.n.slice(0, 16) })).slice(0, 20);
   p.again = arr(x.again).slice(0, 300).flatMap(a => {
     try {
       const q = { k: a.k, box: int(a.box, 0, 3, 0), due: date(a.due) ? a.due : day() };
@@ -871,7 +1020,7 @@ async function moveIn(h) {
   if (!x) return note('This link looks broken', 'Send it again from the other phone.');
   const old = S.players.findIndex(p => p.uid === x.uid);
   show(`<div class="hero"><h1>Bring ${esc(x.name)} to this phone?</h1>${art()}</div><div class="body"><p>${LESSONS.filter(l => x.done[l.id]).length} lessons done, puzzle level ${rt(x)}.${old >= 0 ? ` This replaces ${esc(x.name)}’s progress here.` : ''}</p><button class="go" id="a">Yes, bring it here</button><button class="go b" id="c">Not now</button></div>`);
-  $('#a').onclick = () => { if (old >= 0) { S.players[old] = { ...x, id: S.players[old].id }; S.cur = old; } else { S.players.push({ ...x, id: ++S.n }); S.cur = S.players.length - 1; } save(); home(); };
+  $('#a').onclick = () => { if (old >= 0) { const o = S.players[old]; if (!x.key) { x.key = o.key; x.pals = o.pals; } S.players[old] = { ...x, id: o.id }; S.cur = old; } else { S.players.push({ ...x, id: ++S.n }); S.cur = S.players.length - 1; } save(); home(); sync(); };
   $('#c').onclick = home;
 }
 
@@ -977,23 +1126,33 @@ function start() {
     history.replaceState(null, '', location.pathname);
     return h[1] === 'g' ? openLink(h) : moveIn(h);
   }
-  home();
+  if (h.startsWith('#o.')) { history.replaceState(null, '', location.pathname); openAlert(h.slice(3)); } else home();
+}
+// An alert was tapped: fetch the move, then show its game.
+async function openAlert(id) {
+  if (!view.g) home();
+  await sync();
+  const g = S.mail.find(g => g.id === id);
+  if (g) { S.cur = Math.max(0, S.players.findIndex(p => p.id === g.pid)); mailGame(g); }
 }
 // A tapped message can open a second tab. Pick up what the other one saved instead of writing over it.
 function refresh() {
   let now = null;
   try { now = localStorage.getItem(KEY); } catch (e) {}
-  if (now && last && now !== last) { S = Object.assign(S, JSON.parse(now)); last = now; home(); }
+  if (now && last && now !== last) { S = Object.assign(S, JSON.parse(now)); last = now; const g = view.g && S.mail.find(g => g.id === view.g.id && g.pid === view.g.pid); g ? mailGame(g) : home(); }
 }
 addEventListener('storage', e => { if (e.key === KEY) refresh(); });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-addEventListener('hashchange', () => { if (/^#[gp]\./.test(location.hash)) start(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); stir = Date.now(); sync(); } });
+addEventListener('online', sync);
+addEventListener('hashchange', () => { if (/^#[gpo]\./.test(location.hash)) start(); });
 if (WEB) {
   document.head.insertAdjacentHTML('beforeend', '<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#6b3f24">');
   navigator.serviceWorker?.register('sw.js').catch(() => {});
+  navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.open) openAlert(e.data.open); else sync(); });
+  if (canAlert() && Notification.permission === 'granted') alerts().catch(() => {});
 }
-window.T = { linkOf, readLink, solve, goalMet, S: () => S, E }; // for tests
-start();
+window.T = { sync, linkOf, readLink, solve, goalMet, S: () => S, E }; // for tests
+start(); sync();
 started = true; try { sessionStorage.removeItem('fresh'); } catch (e) {}
 }
 </script>

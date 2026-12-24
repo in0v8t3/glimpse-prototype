@@ -82,10 +82,24 @@ a.go{display:grid;place-items:center;text-decoration:none}
 </head>
 <body>
 <main id="app"><div class="body"><h1>Chess trainer</h1><p>Setting up the board…</p></div></main>
-<script src="engine.js"></script>
-<script src="coach.js"></script>
-<script src="puzzles.js"></script>
-<script src="lessons.js"></script>
+<script>
+// If the page can't start (say the browser kept a file from an older version), get every file fresh once, then offer a button.
+let started = false;
+const fresh = async () => {
+  await Promise.all([location.href.split('#')[0], ...[...document.scripts].map(s => s.src).filter(Boolean)].map(u => fetch(u, { cache: 'reload' }).catch(() => {})));
+  location.reload();
+};
+addEventListener('error', () => {
+  if (started) return;
+  let tried = true; try { tried = sessionStorage.fresh; sessionStorage.fresh = 1; } catch (e) {}
+  if (!tried) return fresh();
+  document.querySelector('#app .body').innerHTML = '<h1>Chess trainer</h1><p>The board didn\u2019t open. Check your signal, then try again. Your games and progress are safe.</p><button class="go" onclick="fresh()">Try again</button>';
+}, true);
+</script>
+<script src="engine.js?v=34a67106"></script>
+<script src="coach.js?v=fb06a069"></script>
+<script src="puzzles.js?v=a90d3c36"></script>
+<script src="lessons.js?v=ce1b0c6f"></script>
 <script>
 {
 const $ = (s, r = document) => r.querySelector(s), app = $('#app');
@@ -469,7 +483,7 @@ const ASK = { mate: 'Checkmate in one move.', free: 'Take the free piece.', save
 const WIN = { mate: 'Checkmate!', free: 'Free piece. Well spotted.', save: 'Safe now.', own: 'Much better.', open: 'That’s the one.' };
 // Real-game puzzles from the Lichess database (CC0), easiest first.
 let REAL = [];
-const ready = fetch('tactics.csv').then(r => r.ok ? r.text() : '').then(t => { REAL = t.trim().split('\n').slice(1).map(x => { const [id, r, kind, f, line] = x.split(','); return { id, r: +r, kind, f, line }; }); }).catch(() => {});
+const ready = fetch('tactics.csv?v=240d4ca1').then(r => r.ok ? r.text() : '').then(t => { REAL = t.trim().split('\n').slice(1).map(x => { const [id, r, kind, f, line] = x.split(','); return { id, r: +r, kind, f, line }; }); }).catch(() => {});
 const rt = p => Math.round(p.rt ?? 500);
 const KIND = { smotheredMate: 'Checkmate!', fork: 'A fork: one piece, two targets.', pin: 'A pin: it couldn’t move.', skewer: 'A skewer: the king had to step aside.', discoveredAttack: 'A discovered attack.', capturingDefender: 'You took the guard.', deflection: 'You pulled the guard away.', trappedPiece: 'Trapped: nowhere to go.', promotion: 'The pawn gets through.', hangingPiece: 'It was free to take.' };
 function pickReal(p, used, kinds) {
@@ -980,6 +994,7 @@ if (WEB) {
 }
 window.T = { linkOf, readLink, solve, goalMet, S: () => S, E }; // for tests
 start();
+started = true; try { sessionStorage.removeItem('fresh'); } catch (e) {}
 }
 </script>
 </body>

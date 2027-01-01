@@ -22,6 +22,7 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:3px solid #e8563a;outline-offset:2px}
 [hidden]{display:none!important}
 #app{min-height:100%;max-width:520px;margin:0 auto;display:flex;flex-direction:column}
+html{overflow-x:clip}body{overflow-x:clip}
 .town{position:relative;color:#123c46;background:linear-gradient(#ffcf8a,#ffb59a 42%,#7fd3dc 42.200%,#3fb0c2);box-shadow:0 0 0 100vmax #ffcf8a;clip-path:inset(0 -100vmax);padding:16px 14px 0}
 .town::before{content:'';position:absolute;inset:0 -100vmax;background:linear-gradient(#ffcf8a,#ffb59a 34%,#7fd3dc 34.200%,#3fb0c2)}
 .town>*{position:relative}
@@ -96,6 +97,8 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 .grade .row{width:auto}
 .seg{display:flex;background:var(--soft);border-radius:14px;padding:4px;gap:4px}.seg button{flex:1;min-height:44px;border:0;background:none;border-radius:11px;font-size:16px}.seg [aria-pressed=true]{background:var(--btn);color:var(--btnink)}
 .opts small{display:block;font-weight:500;font-size:15px;color:var(--sub)}
+.say{display:flex;gap:10px;width:100%}.say input{flex:1;min-width:0;border:2px solid var(--line);border-radius:18px;background:var(--bg);color:var(--ink);font:inherit;font-size:18px;padding:0 14px;min-height:52px}.say .go{width:auto;min-height:52px;padding:0 18px}
+.bub .fix{color:#123c46;font-weight:700;border-top:1px solid #123c4644;padding-top:4px}.note small{display:block;font-weight:500;color:var(--sub)}.note b{font-size:20px}
 .lnk{border:0;background:none;min-height:44px;padding:0 12px;text-decoration:underline;color:var(--sub);font-size:16px}
 .shake{animation:sh .3s}@keyframes sh{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
 .warn{background:var(--bad);border-radius:14px;padding:12px 14px;font-size:16px;display:flex;align-items:center;gap:10px}.warn button{border:0;border-radius:12px;min-height:44px;padding:0 16px;background:var(--btn);color:var(--btnink);margin-left:auto}
@@ -126,6 +129,9 @@ addEventListener('error', () => {
 <script src="daily.js?v=ccd86f23"></script>
 <script src="topics.js?v=db5b63e7"></script>
 <script src="temas-voice.js?v=4e511a5f"></script>
+<script src="scenes.js?v=906d7456"></script>
+<script src="escenas-voice.js?v=cb4424e9"></script>
+<script src="open.js?v=6d01ab8e"></script>
 <script src="verbs.js?v=23133874"></script>
 <script src="frases-voice.js?v=d94df755"></script>
 <script src="pics.js?v=b41bea2a"></script>
@@ -181,6 +187,7 @@ let ac, soundOff = false, playing = null, awake = false;
 const TAPES = { la: { file: 'voice.mp3?v=620ba870', map: VOICE }, es: { file: 'voice-es.mp3?v=dc2291a0', map: VOICE_ES }, daily: { file: 'daily-voice.mp3?v=74a668ab', map: VOICE_DAILY } };
 for (const [k, t] of Object.entries(VOICE_FRASES)) TAPES['f_' + k] = t; // one recording per verb and per topic, loaded when needed
 Object.assign(TAPES, VOICE_TEMAS);
+for (const [k, t] of Object.entries(VOICE_ESCENAS)) TAPES['e_' + k] = t;
 const accent = () => spain() ? 'es' : 'la';
 // Loads a recording once; asks again only if it failed.
 function loadSound(name) {
@@ -317,12 +324,14 @@ function home() {
   ${nx ? `<button class="go ${d.length ? 'b' : ''}" id="next">${known ? 'Next' : 'Start'}: ${nx[0].name}, ${stageName(...nx).replace(/^[WT]/, c => c.toLowerCase())}</button>` : '<h2>Every window is lit. ¡Muy bien!</h2>'}
   ${WEB ? '' : `<a class="go b" href="${HOME + carry()}" target="_blank" rel="noopener">Speak out loud: open in Chrome</a>`}
   ${Object.keys(S.done).length ? `<button class="go b" id="day">${S.talks?.[day()] ? 'Talk with someone else' : `Today’s talk: ${todays().who}`}</button>` : ''}
+  ${brain ? '<button class="go b" id="chatty">Talk about anything</button>' : ''}
   <div class="row"><button class="go b" id="verbs">Build your own sentences</button><button class="go b" id="topics">Everyday words</button></div>
+  <button class="go b" id="scenes">Real situations</button>
   <p class="sub">${known ? `${known} of ${WORDS.length + BITS.length} words and phrases met. ${S.days.length} ${S.days.length === 1 ? 'day' : 'days'} of practice.${S.said?.length ? ` Your last ${Math.min(S.said.length, 20)} spoken answers: ${Math.round(S.said.slice(-20).reduce((a, b) => a + b, 0) / Math.min(S.said.length, 20))}% clear.` : ''}` : 'Finish a lesson to light a window. Turn your sound on.'}</p>
   <div class="seg" role="group" aria-label="Which Spanish"><button data-a="es" aria-pressed="${spain()}">Spain</button><button data-a="la" aria-pressed="${!spain()}">Latin America</button></div></div>`);
   $$('[data-a]').forEach(b => b.onclick = () => { S.acc = b.dataset.a; save(); useAccent(); loadSound(accent()); const y = scrollY; home(); scrollTo(0, y); });
   $('#day')?.addEventListener('click', () => daily());
-  $('#verbs').onclick = verbs; $('#topics').onclick = topics;
+  $('#verbs').onclick = verbs; $('#topics').onclick = topics; $('#scenes').onclick = scenes; $('#chatty')?.addEventListener('click', () => open(CHAT, todays().who));
   $$('[data-p]').forEach(b => b.onclick = () => place(PLACES.find(p => p.id === b.dataset.p)));
   $('#next')?.addEventListener('click', () => start(...nx));
   $('#rev')?.addEventListener('click', review);
@@ -619,6 +628,132 @@ function chatWith(first, from, done) {
   const c = { who: first.who, v: first.who, mine: 'y', set: 'daily', sorry: '¿Perdón? ¿Cómo dices?', quit: home, turns: visit(first, from), lang: 'es-ES',
     end: sc => { done?.(); mark(); finish(null, spokeLine(sc, c.turns.length) || `You talked with ${c.who}`, c.who); } };
   converse(c);
+}
+
+/* ---------- open talks: say anything, and an AI playing the person answers out loud ---------- */
+// Works inside Claude, for someone signed in: Claude is the brain. Elsewhere there is no brain and no button.
+let brain = null, dict = null, reader = null;
+(async () => {
+  if (!window.claude?.use) return;
+  const use = n => window.claude.use(n).catch(() => null);
+  use('dictation').then(x => { dict = x; }); use('tts').then(x => { reader = x; });
+  brain = await use('sample'); if (brain && $('#scenes')) home();
+})();
+// One answer as { es, en, fix }, or { err }.
+async function think(input, signal) {
+  for (let i = 0; i < 2; i++) {
+    try { const r = openRead((await brain(input, { cache: false, modelTier: 'default', signal })).text); if (r) return r; }
+    catch (e) { return { err: e?.code || 'down' }; }
+  }
+  return { err: 'lost' };
+}
+const THINK = { not_granted: 'You said no to Claude, so nobody can answer. Reload the page to be asked again.', rate_limited: 'You’ve reached your Claude plan’s limit for now. Try again later.' };
+// The phone's own Spanish voice, from Spain if it has one. Without any, Claude's.
+const SHE = { Rosa: 1, Lucía: 1, Carmen: 1 }, synth = window.speechSynthesis;
+const phoneVoice = () => { const v = synth?.getVoices() || [], at = re => v.find(x => re.test(x.lang)); return at(/^es[-_]ES/i) || at(/^es/i); };
+synth?.getVoices(); // the first call starts loading them
+function aloud(who, text, slow) {
+  hush(); const v = phoneVoice(), rate = (S.natural ? 1 : .88) * (slow ? .7 : 1);
+  return new Promise(end => {
+    const me = playing = { end, node: { stop: () => { synth?.cancel(); reader?.stop(); } } }, over = () => { if (playing === me) playing = null; end(); };
+    setTimeout(over, 4000 + text.length * 160);
+    if (v) { const u = new SpeechSynthesisUtterance(text); Object.assign(u, { voice: v, lang: v.lang, rate, pitch: SHE[who] ? 1.1 : who === 'Don Luis' ? .75 : .9, onend: over, onerror: over }); synth.cancel(); synth.speak(u); }
+    else if (reader) reader.speak(text, { rate: Math.max(.7, rate) }).then(over, over); else over();
+  });
+}
+// What the player said, as text, or null. On the web Chrome listens; inside Claude, Claude does.
+const canHear = () => !micOff || !!dict, TYPE = () => canHear() ? 'Or type here' : 'Type, or use the keyboard’s mic';
+function hearMe(note, lang) {
+  if (!micOff) return attempt(note, lang).then(t => t?.[0] || null);
+  if (hearMe.on) { dict.stop(); return Promise.resolve(null); } // second tap: finished speaking
+  hush(); const b = $('#mic'), label = $('span', b), was = label.textContent, at = screen;
+  return new Promise(res => {
+    let done = '', live = '', t; const off = [];
+    const quiet = ms => { clearTimeout(t); t = setTimeout(() => dict.stop(), ms); };
+    const end = why => {
+      if (!hearMe.on) return; hearMe.on = false; clearTimeout(t); off.forEach(f => f?.());
+      if (at !== screen) return res(null);
+      b.classList.remove('on'); label.textContent = was; const said = (done || live).trim();
+      if (!said) note.textContent = why === 'not_granted' ? 'The microphone is off. You can type instead.' : 'I didn’t hear anything. Tap and try again.';
+      res(said || null);
+    };
+    hearMe.on = true; b.classList.add('on'); label.textContent = 'Listening…';
+    const draw = () => { if (at === screen) label.textContent = (done + ' ' + live).trim() || 'Listening…'; };
+    off.push(dict.onPartial(({ text }) => { if (hearMe.on) { live = text; draw(); quiet(2500); } }), dict.onFinal(({ text }) => { if (hearMe.on) { done = (done + ' ' + text).trim(); live = ''; draw(); quiet(1600); } }),
+      dict.onState(({ state, reason }) => { if (state === 'idle' && reason) setTimeout(() => end(reason), 150); }));
+    dict.start().then(() => quiet(12000), e => end(e?.code || 'down'));
+  });
+}
+const CHAT = { id: 'charla', name: 'Talk about anything', goal: 'No script. Tell them about your day, ask about theirs, change the subject.' };
+function open(s, who) {
+  const said = [], fixes = [], began = Date.now(), stop = new AbortController(); let busy = false, tries = 0;
+  show(`<div class="bar">${ico('x', 'quit', 'Stop')}<button class="lnk" id="nat"></button><button class="lnk" id="done">Finish</button></div><div class="play"><div class="chat" id="chat" aria-live="polite"></div><p class="note" id="note" aria-live="polite"></p><div id="m" style="width:100%"></div>
+  <form class="say" id="f"><input id="t" autocomplete="off" aria-label="Type your answer" placeholder="${TYPE()}"><button class="go" aria-label="Send">Send</button></form><div class="row" style="width:100%"><button class="lnk" id="idea">Give me an idea</button><button class="lnk" id="how">How do I say…?</button></div></div>`);
+  const at = screen, chat = $('#chat'), note = $('#note'), here = () => at === screen;
+  const el = (tag, cls, text, lang) => { const e = document.createElement(tag); if (cls) e.className = cls; if (lang) e.lang = lang; e.textContent = text; return e; }; // what an AI or a person wrote is only ever shown as text
+  const bubble = (es, en, mine) => {
+    const d = el('div', 'msg' + (mine ? ' y' : ''), ''), b = el('button', 'bub', ''), sm = el('small', '', en || ''); if (!mine) d.innerHTML = folk(who);
+    sm.hidden = true; b.append(el('span', '', es, 'es'), sm); b.onclick = () => { if (en) sm.hidden = false; aloud(who, es, true); };
+    d.append(b); chat.append(d); d.scrollIntoView({ block: 'end' }); return b;
+  };
+  const leave = () => { stop.abort(); if (hearMe.on) dict.stop(); };
+  const ready = text => {
+    busy = false; $('#m').innerHTML = canHear() ? micBtn(said.some(m => m.me) ? 'Tap and speak' : 'Tap and answer in Spanish') : ''; if (canHear()) $('#mic').onclick = async () => { const t = await hearMe(note, 'es-ES'); if (t && here()) answer(t); };
+    note.textContent = text || (said.length < 2 ? 'Say anything. Tap their words for English' : ''); $('.play').scrollIntoView({ block: 'end' });
+  };
+  const wait4 = () => { busy = true; $('#m').innerHTML = ''; note.textContent = `${who} is thinking…`; };
+  const next = async () => { // they speak
+    wait4(); const r = await think(openTalk(who, s.id, S.natural, said), stop.signal); if (!here()) return;
+    if (r.err) { ready(THINK[r.err] || `${who} didn’t answer. Try again.`); const b = el('button', 'go', 'Try again'); b.onclick = next; $('#m').replaceChildren(b); return; }
+    const last = said.at(-1);
+    if (r.fix && last?.me && clean(r.fix) !== clean(last.t)) { fixes.push([last.t, r.fix]); last.b?.append(el('small', 'fix', 'Better: ' + r.fix, 'es')); }
+    said.push({ t: r.es }); bubble(r.es, r.en); ready(); aloud(who, r.es);
+  };
+  const answer = t => { if (busy) return; hush(); said.push({ me: true, t, b: bubble(t, '', true) }); next(); };
+  const help = async want => {
+    if (busy) return; wait4(); note.textContent = 'One moment…'; const r = await think([{ role: 'user', content: openHelp(who, s.id, said, want) }], stop.signal); if (!here()) return;
+    ready(r.err ? THINK[r.err] || 'That didn’t work. Try again.' : ''); if (r.err) return;
+    note.replaceChildren(el('span', '', 'Say: '), el('b', '', r.es, 'es'), el('small', '', r.en)); aloud(who, r.es, true);
+  };
+  const mode = eng => { $('#t').placeholder = eng ? 'Type it in English' : TYPE(); $('#t').dataset.en = eng ? 1 : ''; if (eng) { note.textContent = 'What do you want to say?'; $('#t').focus(); } };
+  const nat = () => { $('#nat').textContent = S.natural ? 'Natural Spanish' : 'Simple Spanish'; $('#nat').setAttribute('aria-label', `They speak ${S.natural ? 'natural' : 'simple'} Spanish. Change it`); };
+  nat(); $('#nat').onclick = () => { S.natural = S.natural ? 0 : 1; save(); nat(); note.textContent = S.natural ? 'From now on: natural Spanish, at normal speed' : 'From now on: simple words, a little slower'; };
+  $('#f').onsubmit = e => { e.preventDefault(); const t = $('#t').value.trim(), eng = $('#t').dataset.en; if (!t || busy) return; $('#t').value = ''; mode(0); eng ? help(t) : answer(t); };
+  $('#idea').onclick = () => help(''); $('#how').onclick = () => mode(!$('#t').dataset.en);
+  $('#quit').onclick = () => { leave(); s === CHAT ? home() : scenes(); };
+  $('#done').onclick = () => {
+    leave(); const n = said.filter(m => m.me).length, min = Math.max(1, Math.round((Date.now() - began) / 6e4)); if (!n) return s === CHAT ? home() : scenes();
+    if (s !== CHAT) S.done['e_' + s.id] = 1; mark();
+    show(`<div class="fin"><h1>¡Muy bien!</h1><p>You said ${n} ${n === 1 ? 'thing' : 'things'} in ${min} ${min === 1 ? 'minute' : 'minutes'}</p>${folk(who)}</div><div class="body">${fixes.length ? '<h2>Better ways to say it</h2><div class="list" id="fx"></div>' : '<p>Nothing to correct.</p>'}<button class="go" id="same">Talk again</button><button class="go b" id="home">Back to town</button></div>`);
+    fixes.forEach(([a, b]) => { const x = el('button', '', ''), w = el('b', '', b, 'es'); w.append(el('small', '', 'You said: ' + a)); x.append(w); x.onclick = () => aloud(who, b, true); $('#fx').append(x); });
+    $('#same').onclick = () => open(s, who); $('#home').onclick = home;
+  };
+  next();
+}
+
+/* ---------- real situations: a taxi, a doctor, your own shop ---------- */
+const nextScene = () => SCENES.find(c => !S.done['e_' + c.id]);
+function scenes() {
+  const nx = nextScene(), groups = [...new Set(SCENES.map(c => c.group))];
+  show(`<div class="head"><div>${ico('back', 'back', 'Back to town')}<h1>Real situations</h1><p>${SCENES.length} conversations you’ll have in Spain</p></div>${folk('Andrés').replace('class="folk"', 'width="96"')}</div>
+  <div class="body">${nx ? `<button class="go" id="next">Next: ${nx.name}</button>` : ''}
+  ${groups.map(g => `<h2>${g}</h2><div class="list">${SCENES.filter(c => c.group === g).map(c => `<button data-c="${c.id}"><b>${c.name}<small>${c.goal}</small></b>${S.done['e_' + c.id] ? '<span class="done">Done</span>' : ''}</button>`).join('')}</div>`).join('')}</div>`);
+  $('#back').onclick = home; $('#next')?.addEventListener('click', () => scene(nx));
+  $$('[data-c]').forEach(b => b.onclick = () => scene(SCENES.find(c => c.id === b.dataset.c)));
+}
+function scene(s) {
+  const set = 'e_' + s.id; loadSound(set);
+  show(`<div class="bar">${ico('x', 'quit', 'Stop')}</div><div class="play"><div class="top">${folk(s.who).replace('class="folk"', 'class="pic xl"')}<div class="big">${s.name}</div><p>${s.goal}</p></div>${brain ? '<button class="go" id="free">Say anything you like</button>' : ''}<button class="go ${brain ? 'b' : ''}" id="fwd">${brain ? 'Practice with set answers' : 'Start talking'}</button></div>`);
+  $('#quit').onclick = scenes; $('#free')?.addEventListener('click', () => open(s, s.who));
+  $('#fwd').onclick = () => {
+    const turns = s.moments.map(any); // another version of some moments each time
+    converse({ who: s.who, v: s.who, mine: 'y', set, sorry: '¿Perdón? ¿Cómo dice?', quit: scenes, turns, lang: 'es-ES', end: sc => {
+      S.done[set] = 1; mark(); const nx = nextScene();
+      show(`<div class="fin"><h1>¡Muy bien!</h1><p>${spokeLine(sc, turns.length) || s.name}</p>${folk(s.who)}</div>
+      <div class="body"><p>Play it again and some of it will change.</p>${nx ? `<button class="go" id="next">Next: ${nx.name}</button>` : ''}<button class="go b" id="same">Same situation again</button><button class="go b" id="home">Back to town</button></div>`);
+      $('#next')?.addEventListener('click', () => scene(nx)); $('#same').onclick = () => scene(s); $('#home').onclick = home;
+    } });
+  };
 }
 
 function converse(c) {
